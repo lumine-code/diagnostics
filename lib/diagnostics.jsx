@@ -1020,7 +1020,7 @@ class Diagnostics {
       // Use CSS-only highlight update instead of full re-render
       // This is much faster as it only updates 2 DOM elements instead of entire table
       const updateHighlight = throttle(() => this._updateCurrentRowHighlight(), 100);
-      this.cwatch = this.editor.onDidChangeCursorPosition(() => {
+      this.cwatch = this.editor.onDidChangeCursorBufferPosition(() => {
         if (!this._navigating) this._navigationMessage = null;
         updateHighlight();
       });
