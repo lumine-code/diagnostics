@@ -671,9 +671,11 @@ class Diagnostics {
     const visible = onScreen ? this._visibleMessages() : [];
     const details = this._detailsMessage;
     const navigationDisabled = visible.length === 0 || this._navigating;
-    const empty = onScreen && visible.length === 0;
-    const emptyMessage =
-      empty && this._getMessages().length
+    const loading = !this.pkg.hub && Boolean(this.pkg.initializing);
+    const empty = !loading && onScreen && visible.length === 0;
+    const emptyMessage = !this.pkg.hub
+      ? "Diagnostics service unavailable."
+      : empty && this._getMessages().length
         ? "No diagnostics match the selected filters"
         : isProject
           ? "No diagnostics in the project"
@@ -943,10 +945,11 @@ class Diagnostics {
       <div
         class={`diagnostics data-table-container${details ? "" : " tab-content-separated"}`}
         tabIndex="-1"
+        attributes={{ "aria-busy": String(loading) }}
       >
         <table
           class={`diagnostics-table data-table${empty ? " is-empty" : ""}`}
-          hidden={Boolean(details)}
+          hidden={loading || Boolean(details)}
         >
           <thead>{head}</thead>
           <tbody
@@ -957,6 +960,14 @@ class Diagnostics {
             {rows}
           </tbody>
         </table>
+        {loading ? (
+          <div class="dock-loading" attributes={{ role: "status" }}>
+            <span class="dock-loading-icon" attributes={{ "aria-hidden": "true" }}>
+              <span class="icon icon-alert" />
+            </span>
+            <span>Loading diagnostics…</span>
+          </div>
+        ) : null}
         {onScreen && details ? this._renderMessageDetails(details) : null}
         {empty && !details ? (
           <div class="panel-empty-state">
@@ -999,16 +1010,8 @@ class Diagnostics {
   }
 
   toggle() {
-    const refocus = lumine.workspace.getActivePaneItem() != this;
-    let prev = document.activeElement;
-    return lumine.workspace.toggle(this).then(() => {
-      if (refocus) {
-        prev.focus();
-      }
-      // Restore the rows and their current highlight after showing the panel.
-      // Keep the scroll position unless the current row has changed.
-      return this.update();
-    });
+    lumine.workspace.toggleDockItem(this);
+    return this.update();
   }
 
   observe() {
@@ -1368,10 +1371,7 @@ class Diagnostics {
       return Promise.resolve();
     }
     // Focus only: the cursor does not exist until the first arrow press.
-    return lumine.workspace.open(this, { searchAllPanes: true }).then(() => {
-      this.element.focus();
-      return this.update();
-    });
+    if (lumine.workspace.showDockItem(this, { focus: true }) === this) return this.update();
   }
 
   scrollToFocused() {

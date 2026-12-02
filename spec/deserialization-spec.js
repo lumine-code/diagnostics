@@ -20,6 +20,26 @@ describe("restoring the panel at window startup", () => {
     expect(panel.getURI()).toBe(main.PANEL_URI);
   });
 
+  it("shows loading before the hub attaches and an empty result once ready", async () => {
+    spyOn(lumine.packages, "hasLoadedInitialPackages").and.returnValue(true);
+    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+    main.initialize();
+    const panel = main.deserializePanel();
+    jasmine.attachToDOM(lumine.workspace.getElement());
+    lumine.workspace.showDockItem(panel);
+
+    expect(panel.element.querySelector(".dock-loading")?.textContent).toBe("Loading diagnostics…");
+    expect(panel.element.querySelector(".panel-empty-state")).toBeNull();
+
+    const ui = main.provideLinterUI();
+    ui.attach(fakeHub({ messages: () => [] }));
+    await panel.update();
+    expect(panel.element.querySelector(".dock-loading")).toBeNull();
+    expect(panel.element.querySelector(".panel-empty-state")?.textContent).toBe(
+      "No diagnostics in the active file",
+    );
+  });
+
   it("keeps that panel when activation follows", () => {
     main.initialize();
     const restored = main.deserializePanel();
