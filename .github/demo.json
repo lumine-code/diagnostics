@@ -1,9 +1,9 @@
 {
   "title": "diagnostics",
   "description": "Inspect a TypeScript error in the diagnostics panel and its source code.",
-  "recordedOn": "2026-11-28",
-  "sourceRevision": "358f600386109853b4b31ffbb7e339f59ecba65f",
-  "themeSourceRevision": "45f02f6eb8892e59a832a280865c779cbf83c55b",
+  "recordedOn": "2026-12-05",
+  "sourceRevision": "dec2f768474597c4726933c539f4b2629bd831cc",
+  "themeSourceRevision": "05c7497fc4dfefd5a6968ee12b0f607774621124",
   "mode": "normal",
   "fontSettings": "default",
   "scenario": "demo.js",
@@ -11,8 +11,8 @@
   "environment": {
     "platform": "win32",
     "arch": "x64",
-    "electron": "45.5.0",
-    "chrome": "156.0.8078.109",
+    "electron": "45.6.1",
+    "chrome": "156.0.8078.129",
     "devicePixelRatio": 1,
     "locale": "en-GB",
     "fontFamily": "Fira Code, Menlo, DejaVu Sans Mono, Consolas, monospace",
@@ -24,69 +24,59 @@
   "privacy": { "version": 1, "location": "workspace-scratch", "textChecked": true },
   "sources": {
     "editor": {
-      "revision": "3cdc594dfd5fadf7a8ed8a0fb52b1a136c348a3c",
-      "dirty": true,
-      "workingTreeHash": "3f9b7e75307b0b9fd421a71b18e0a284a550c446ac1b67dfc1bbc35a55a65559"
+      "revision": "87d7c4ffca377b42666789470e3aab1ce6c6ab4f",
+      "dirty": false,
+      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "package": {
-      "revision": "358f600386109853b4b31ffbb7e339f59ecba65f",
+      "revision": "dec2f768474597c4726933c539f4b2629bd831cc",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "diagnostics": {
-      "revision": "358f600386109853b4b31ffbb7e339f59ecba65f",
+      "revision": "dec2f768474597c4726933c539f4b2629bd831cc",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "documentation-view": {
-      "revision": "e3ac28d3320202ce493e3b18db6533681898dfb3",
+      "revision": "4dd7f5a145527c86f59b1279f52c8badab2f1950",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "hover": {
-      "revision": "a004ff146dfbbd65ce16c308097220369651bacd",
-      "dirty": true,
-      "workingTreeHash": "6ee7ef3a8bb08af6900b2305ae184f7eb4ffa7a17f9b8d635d2bb418085373af"
+      "revision": "9af1f2eb24ff57343c701c54422a48f044443f16",
+      "dirty": false,
+      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "ide": {
-      "revision": "1ea5bf1ba7701b29c888e92e15ae04889eb42428",
+      "revision": "cc4248bc1821011ae68618762aeea152099b3b30",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "ide-typescript": {
-      "revision": "af5d3d4f176c649cdad86355309c220f0fad48cd",
+      "revision": "9f90a27f2881f5bf332bb3db19a1d188dd3b7f74",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "language-typescript": {
-      "revision": "0ba18f8a437cf8d28aeacf0cdd6da922078422bd",
+      "revision": "3da0d31d87befa42bd1750fbbef797fdb9f98db5",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "linter": {
-      "revision": "5e014dacba09679d841731c0a505518326784fd2",
+      "revision": "44f9313895ae698665d8f08732f08dfc0b2c268e",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "marker": {
-      "revision": "cafb4c052fc295b6a4e8dfd56acde8bf4fa14179",
+      "revision": "5ff6bf4baad850d5aafd13cf3b53f861c41c527f",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
     },
     "one-theme": {
-      "revision": "45f02f6eb8892e59a832a280865c779cbf83c55b",
+      "revision": "05c7497fc4dfefd5a6968ee12b0f607774621124",
       "dirty": false,
       "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "status-bar": {
-      "revision": "2b28a6d5d926a1087dfa0a1d4c1804146cd73910",
-      "dirty": false,
-      "workingTreeHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
-    },
-    "title-bar": {
-      "revision": "430306ae5ac00445d445460e0848726b056313ca",
-      "dirty": true,
-      "workingTreeHash": "6d2a29040ea95e0a404fec1579fddfca48e3bac7b1eae7ec040b5ffbed69644f"
     }
   },
   "fixtures": [
@@ -101,7 +91,7 @@
       "label": "Inspect a TypeScript error in the diagnostics panel and its source code.",
       "width": 1100,
       "height": 490,
-      "sha256": "5f6f5604296d205f1f1dfac24c66dbeece85e871ba0d4e19e8009fffd5357e29"
+      "sha256": "5fbea9a7835a6169b8531ae95e5c139b2bc87802ea3521efc4e5048eaf635775"
     }
   ]
 }
