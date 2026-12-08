@@ -44,13 +44,14 @@ describe("lib/front", () => {
     expect(seen[seen.length - 1]).toBe(editor);
   });
 
-  it("repaints both surfaces once for a burst of omission updates and cancels on detach", () => {
+  it("refreshes the surfaces and commands once for a burst of omissions and cancels on detach", () => {
     let paint;
     const request = spyOn(window, "requestAnimationFrame").and.callFake((callback) => {
       paint = callback;
       return 17;
     });
     const cancel = spyOn(window, "cancelAnimationFrame");
+    const invalidateAvailability = spyOn(lumine.commands, "invalidateAvailability");
     const statusUpdate = jasmine.createSpy("status update");
     const panelUpdate = jasmine.createSpy("panel update");
     front.status = { update: statusUpdate, setEditor() {} };
@@ -66,10 +67,12 @@ describe("lib/front", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(statusUpdate).not.toHaveBeenCalled();
     expect(panelUpdate).not.toHaveBeenCalled();
+    expect(invalidateAvailability).not.toHaveBeenCalled();
     expect(front.getOmittedCount()).toBe(10000);
     paint();
     expect(statusUpdate).toHaveBeenCalledTimes(1);
     expect(panelUpdate).toHaveBeenCalledTimes(1);
+    expect(invalidateAvailability).toHaveBeenCalledTimes(1);
     expect(cancel).not.toHaveBeenCalled();
 
     front.scheduleOmissionUpdate();

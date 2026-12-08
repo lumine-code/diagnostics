@@ -767,7 +767,7 @@ class Diagnostics {
               class="diagnostics-clear data-table-header-action native-key-bindings icon icon-x"
               dataset={{ tooltip: "Clear All Diagnostics" }}
               attributes={{ "aria-label": "Clear All Diagnostics" }}
-              disabled={!this.pkg.hub || this.pkg.messages.length === 0 || this._navigating}
+              disabled={!this.pkg.canClearMessages() || this._navigating}
               on={{ click: () => this._clearMessages() }}
             />
             {this.pkg.severities.records.map((severity) => (
@@ -1326,7 +1326,7 @@ class Diagnostics {
   }
 
   _clearMessages() {
-    if (this.destroyed || this._navigating || !this.pkg.hub || !this.pkg.messages.length) return;
+    if (this.destroyed || this._navigating || !this.pkg.canClearMessages()) return;
     return this.pkg.clearMessages();
   }
 
