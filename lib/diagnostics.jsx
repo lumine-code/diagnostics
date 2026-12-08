@@ -673,13 +673,16 @@ class Diagnostics {
     const navigationDisabled = visible.length === 0 || this._navigating;
     const loading = !this.pkg.hub && Boolean(this.pkg.initializing);
     const empty = !loading && onScreen && visible.length === 0;
+    const omittedCount = onScreen ? this.pkg.getOmittedCount() : 0;
     const emptyMessage = !this.pkg.hub
       ? "Diagnostics service unavailable."
       : empty && this._getMessages().length
         ? "No diagnostics match the selected filters"
-        : isProject
-          ? "No diagnostics in the project"
-          : "No diagnostics in the active file";
+        : omittedCount
+          ? "No diagnostics were retained"
+          : isProject
+            ? "No diagnostics in the project"
+            : "No diagnostics in the active file";
 
     const thirdLabel = isProject ? "File" : "Position";
     const sortState = (method) =>
@@ -947,6 +950,12 @@ class Diagnostics {
         tabIndex="-1"
         attributes={{ "aria-busy": String(loading) }}
       >
+        {omittedCount && !details ? (
+          <div class="diagnostics-omitted">
+            {omittedCount.toLocaleString()} {omittedCount === 1 ? "diagnostic" : "diagnostics"}{" "}
+            omitted by report limits
+          </div>
+        ) : null}
         <table
           class={`diagnostics-table data-table${empty ? " is-empty" : ""}`}
           hidden={loading || Boolean(details)}

@@ -106,6 +106,25 @@ describe("lib/diagnostics", () => {
       expect(emptyMessage()).toBe("No diagnostics in the project");
     });
 
+    it("reports omissions for the selected scope without adding a diagnostic row", async () => {
+      const notice = () => panel.element.querySelector(".diagnostics-omitted")?.textContent;
+      front.hub.getOmittedCount = () => 27;
+      front.hub.getCurrentOmittedCount = () => 1;
+      await panel.update();
+      expect(emptyMessage()).toBe("No diagnostics were retained");
+      expect(notice()).toBe("1 diagnostic omitted by report limits");
+      expect(rowsInOrder()).toEqual([]);
+
+      front.setViewMode("project");
+      await publish(["warning"]);
+      expect(notice()).toBe("27 diagnostics omitted by report limits");
+      expect(rowsInOrder()).toEqual(["Warning"]);
+
+      front.hub.getOmittedCount = () => 0;
+      await panel.update();
+      expect(notice()).toBeUndefined();
+    });
+
     it("does not mistake an off-screen render window for an empty diagnostic set", async () => {
       await publish(["error"]);
       panel.element.style.display = "none";

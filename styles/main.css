@@ -34,6 +34,7 @@
     }
   }
   .diagnostics-status-counter.diagnostics-status-counter-hidden,
+  .diagnostics-status-omitted[hidden],
   .diagnostics-status-state[hidden],
   .diagnostics-status-project[hidden] {
     display: none;
@@ -47,6 +48,10 @@
     &::before {
       margin-right: 0;
     }
+  }
+
+  .diagnostics-status-omitted {
+    color: var(--text-color-subtle);
   }
 }
 
@@ -63,6 +68,12 @@
    * every smooth-scroll frame, especially with several editor panes. Paint
    * containment alone does not isolate that layerization work. */
   transform: translateZ(0);
+
+  .diagnostics-omitted {
+    flex: none;
+    padding: var(--data-table-cell-padding-block) var(--data-table-cell-padding-inline);
+    color: var(--text-color-subtle);
+  }
 
   .diagnostics-table {
     width: 100%;

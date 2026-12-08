@@ -44,6 +44,40 @@ describe("lib/front", () => {
     expect(seen[seen.length - 1]).toBe(editor);
   });
 
+  it("repaints both surfaces once for a burst of omission updates and cancels on detach", () => {
+    let paint;
+    const request = spyOn(window, "requestAnimationFrame").and.callFake((callback) => {
+      paint = callback;
+      return 17;
+    });
+    const cancel = spyOn(window, "cancelAnimationFrame");
+    const statusUpdate = jasmine.createSpy("status update");
+    const panelUpdate = jasmine.createSpy("panel update");
+    front.status = { update: statusUpdate, setEditor() {} };
+    front.panel = { update: panelUpdate, setEditor() {} };
+    let omitted = 0;
+    front.hub.getCurrentOmittedCount = () => omitted;
+
+    for (let index = 0; index < 10000; index++) {
+      omitted++;
+      front.scheduleOmissionUpdate();
+    }
+
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(statusUpdate).not.toHaveBeenCalled();
+    expect(panelUpdate).not.toHaveBeenCalled();
+    expect(front.getOmittedCount()).toBe(10000);
+    paint();
+    expect(statusUpdate).toHaveBeenCalledTimes(1);
+    expect(panelUpdate).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+
+    front.scheduleOmissionUpdate();
+    front.detach();
+    expect(cancel).toHaveBeenCalledOnceWith(17);
+    expect(front.getOmittedCount()).toBe(0);
+  });
+
   it("keeps cursor lookup optional for hubs with only the original handle", () => {
     expect(front.getMessagesAtPosition(null, { row: 0, column: 0 })).toBeNull();
   });

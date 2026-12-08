@@ -76,6 +76,25 @@ describe("lib/status", () => {
     expect(status.projectIcon.hidden).toBe(true);
   });
 
+  it("keeps an omitted-only result visible in compact mode and follows the selected scope", () => {
+    lumine.config.set("diagnostics.statusMode", false);
+    front.hub.getOmittedCount = () => 37;
+    front.hub.getCurrentOmittedCount = () => 12;
+    front.updateSurfaces();
+    expect(status.omittedLabel.hidden).toBeFalse();
+    expect(status.omittedLabel.textContent).toBe("12 omitted");
+    expect(status.element.classList).not.toContain("diagnostics-status-hidden");
+    expect(tooltipTitle()).toBe(
+      "File diagnostics: no messages shown. 12 omitted. Click to toggle the panel.",
+    );
+
+    front.setViewMode("project");
+    expect(status.omittedLabel.textContent).toBe("37 omitted");
+    front.detach();
+    expect(status.omittedLabel.hidden).toBeTrue();
+    expect(status.element.classList).toContain("diagnostics-status-hidden");
+  });
+
   it("keeps a neutral status-bar control before the hub or an editor exists", () => {
     const tile = { destroy: jasmine.createSpy("destroy") };
     const statusBar = {
