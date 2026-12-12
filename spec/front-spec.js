@@ -79,6 +79,44 @@ describe("lib/front", () => {
     front.detach();
     expect(cancel).toHaveBeenCalledOnceWith(17);
     expect(front.getOmittedCount()).toBe(0);
+    statusUpdate.calls.reset();
+    panelUpdate.calls.reset();
+    invalidateAvailability.calls.reset();
+    paint();
+    expect(statusUpdate).not.toHaveBeenCalled();
+    expect(panelUpdate).not.toHaveBeenCalled();
+    expect(invalidateAvailability).not.toHaveBeenCalled();
+  });
+
+  it("moves a pending omission refresh to the panel's new window", () => {
+    function owner() {
+      const callbacks = [];
+      return {
+        callbacks,
+        requestAnimationFrame: jasmine.createSpy("owner request").and.callFake((callback) => {
+          callbacks.push(callback);
+          return 17;
+        }),
+        cancelAnimationFrame: jasmine.createSpy("owner cancel"),
+      };
+    }
+    const first = owner();
+    const second = owner();
+    const element = { ownerDocument: { defaultView: first } };
+    const update = jasmine.createSpy("panel update");
+    front.panel = { element, update };
+
+    front.scheduleOmissionUpdate();
+    element.ownerDocument = { defaultView: second };
+    front.scheduleOmissionUpdate();
+
+    expect(first.cancelAnimationFrame).toHaveBeenCalledOnceWith(17);
+    expect(second.requestAnimationFrame).toHaveBeenCalledTimes(1);
+    first.callbacks[0](1);
+    expect(update).not.toHaveBeenCalled();
+    second.callbacks[0](2);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(second.cancelAnimationFrame).not.toHaveBeenCalled();
   });
 
   it("keeps cursor lookup optional for hubs with only the original handle", () => {
