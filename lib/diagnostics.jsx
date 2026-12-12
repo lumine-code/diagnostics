@@ -5,7 +5,6 @@ const { CompositeDisposable, Emitter } = require("lumine");
 const {
   renderExcerpt,
   messageSubject,
-  editorForBuffer,
   relatedFileTarget,
   supplementaryDescription,
 } = require("./helpers");
@@ -1345,16 +1344,15 @@ class Diagnostics {
     }
   }
 
-  // Project mode navigates to a message that may belong to any file, so it opens
-  // one. A message located by buffer has no path to open: it can only be
-  // revealed in an editor that is still showing that buffer.
+  // An explicit buffer identifies the document even when the message also
+  // names a file. A replacement editor at the same path may have other text.
   async _openMessage(message) {
     const buffer = message.location.buffer;
     if (buffer) {
-      const editor = editorForBuffer(buffer);
+      const [editor] = lumine.workspace.getTextEditorsForBuffer(buffer);
       if (!editor) return;
       const opened = await lumine.workspace.open(editor, { searchAllPanes: true });
-      if (!opened) return;
+      if (this.destroyed || opened !== editor || editor.isDestroyed()) return;
       editor.setCursorBufferPosition(message.location.position.start, { mode: "zone" });
       editor.element.focus();
       return;

@@ -1303,6 +1303,34 @@ describe("lib/diagnostics", () => {
       expect(requestedScroll.calls.mostRecent().args[0].options.mode).toEqual([25, 75]);
     });
 
+    it("uses the buffer index and abandons a split that closes during navigation", async () => {
+      await publishBufferMessage();
+      const copy = editor.copy();
+      const pane = lumine.workspace
+        .paneForItem(editor)
+        .splitLeft({ items: [copy], activate: false });
+      try {
+        const position = editor.getCursorBufferPosition();
+        const opening = Promise.withResolvers();
+        const open = spyOn(lumine.workspace, "open").and.returnValue(opening.promise);
+        const scan = spyOn(lumine.workspace, "getTextEditors").and.callThrough();
+        const lookup = spyOn(lumine.workspace, "getTextEditorsForBuffer").and.callThrough();
+        const move = spyOn(copy, "setCursorBufferPosition").and.callThrough();
+        messages[0].location.file = "/old-name.js";
+        const pending = panel._openMessage(messages[0]);
+        expect(lookup).toHaveBeenCalledOnceWith(editor.getBuffer());
+        expect(scan).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledOnceWith(copy, { searchAllPanes: true });
+        copy.destroy();
+        opening.resolve(copy);
+        await pending;
+        expect(move).not.toHaveBeenCalled();
+        expect(editor.getCursorBufferPosition()).toEqual(position);
+      } finally {
+        if (!pane.isDestroyed()) pane.destroy();
+      }
+    });
+
     it("does nothing when no editor is showing the buffer any more", async () => {
       await publishBufferMessage();
       const orphan = { getPath: () => null };
