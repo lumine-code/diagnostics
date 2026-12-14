@@ -787,6 +787,40 @@ describe("lib/diagnostics", () => {
     expect(row.querySelector(".diagnostics-severity").textContent).toBe("boom");
   });
 
+  it("uses the command target regardless of the previous context click", async () => {
+    await publish(["error", "warning"]);
+    const [first, second] = panel.element.querySelectorAll(".diagnostics-excerpt");
+    const copy = spyOn(lumine.clipboard, "write");
+    first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    await lumine.commands.dispatch(second, "diagnostics:copy-description");
+    expect(copy).toHaveBeenCalledOnceWith("warning at 1");
+    copy.calls.reset();
+    await lumine.commands.dispatch(second, "diagnostics:copy-details");
+    expect(JSON.parse(copy.calls.mostRecent().args[0]).excerpt).toBe("warning at 1");
+    expect(lumine.commands.canDispatch(panel.element, "diagnostics:copy-details")).toBeFalse();
+  });
+
+  for (const reuseArray of [false, true]) {
+    it(`retires a stale menu target after replacing a message in a ${reuseArray ? "reused" : "new"} array`, async () => {
+      await publish(["error"]);
+      const old = panel.element.querySelector(".diagnostics-row");
+      const copy = spyOn(lumine.clipboard, "write");
+      const replacement = { ...messages[0], description: "Replacement" };
+      if (reuseArray) messages[0] = replacement;
+      else messages = [replacement];
+      front.render({ messages });
+
+      for (const command of ["open-details", "copy-details", "copy-description"])
+        expect(lumine.commands.canDispatch(old, `diagnostics:${command}`)).toBeFalse();
+      await panel.update();
+      expect(old.isConnected).toBeFalse();
+      expect(lumine.commands.canDispatch(old, "diagnostics:copy-details")).toBeFalse();
+      const current = panel.element.querySelector(".diagnostics-row");
+      await lumine.commands.dispatch(current, "diagnostics:copy-description");
+      expect(copy).toHaveBeenCalledOnceWith("error at 0\n\nReplacement");
+    });
+  }
+
   // The list renders only the rows the viewport can show. Everything outside
   // `render` addresses a row by its index in the visible list, so a row that is
   // not in the DOM still has to be findable, scrollable to and highlightable.

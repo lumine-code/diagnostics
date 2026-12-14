@@ -51,8 +51,8 @@ class Diagnostics {
     this._onScroll = this._onScroll.bind(this);
     // The current row in the visible list, even outside the rendered viewport.
     this._currentRowIndex = -1;
-    // Track right-clicked row for context menu
-    this._contextRow = null;
+    this._rowIds = new WeakMap();
+    this._nextRowId = 0;
     // The keyboard cursor follows a message's key across replacement objects
     // and re-sorts, and a message that disappears takes the cursor with it.
     // Rendered as a class from state — never patched into the DOM
@@ -89,12 +89,6 @@ class Diagnostics {
         this._focusedMessage = null;
         this.update();
       }
-    });
-
-    // Context menu: track which row was right-clicked
-    this.element.addEventListener("contextmenu", (e) => {
-      const row = e.target.closest(".diagnostics-row");
-      this._contextRow = row;
     });
 
     // Scrolling changes which rows exist. Passive, because the handler never
@@ -134,21 +128,24 @@ class Diagnostics {
         .filter((container) => typeof container.onDidChangeVisible === "function")
         .map((container) => container.onDidChangeVisible(() => this.update())),
     );
+    const onDiagnostic = ({ target }) =>
+      !this._detailsMessage && Boolean(this._messageForRow(target));
     this._disposables.add(
       lumine.commands.add(this.element, {
         "diagnostics:open-details": {
           description: "Inspect the clicked diagnostic.",
-          isAvailable: ({ target }) =>
-            !this._detailsMessage && Boolean(this._messageForRow(target)),
+          isAvailable: onDiagnostic,
           didDispatch: ({ target }) => this._openMessageDetails(this._messageForRow(target)),
         },
         "diagnostics:copy-description": {
           description: "Copy the selected message's text to the clipboard.",
-          didDispatch: () => this._copyDescription(),
+          isAvailable: onDiagnostic,
+          didDispatch: ({ target }) => this._copyDescription(this._messageForRow(target)),
         },
         "diagnostics:copy-details": {
           description: "Copy the selected message with its file and line.",
-          didDispatch: () => this._copyDetails(),
+          isAvailable: onDiagnostic,
+          didDispatch: ({ target }) => this._copyDetails(this._messageForRow(target)),
         },
         "core:move-up": (e) => {
           e.stopPropagation();
@@ -362,6 +359,7 @@ class Diagnostics {
     if (
       this._sortedMessagesCache &&
       this._lastMessages === messages &&
+      this._lastMessageRevision === this.pkg.messageRevision &&
       this._lastSortMethod === this.sortMethod &&
       this._lastSortDirection === this.sortDirection &&
       this._lastViewMode === this.pkg.viewMode
@@ -401,6 +399,7 @@ class Diagnostics {
     // Update cache
     this._sortedMessagesCache = sortedMessages;
     this._lastMessages = messages;
+    this._lastMessageRevision = this.pkg.messageRevision;
     this._lastSortMethod = this.sortMethod;
     this._lastSortDirection = this.sortDirection;
     this._lastViewMode = this.pkg.viewMode;
@@ -409,26 +408,25 @@ class Diagnostics {
   }
 
   // Copy the provider's full text, including descriptions resolved on demand.
-  _copyDescription() {
-    const message = this._contextMessage();
+  _copyDescription(message) {
     if (!message) return;
-    this.pkg.resolveDescription(message).then((description) => {
+    return this.pkg.resolveDescription(message).then((description) => {
       lumine.clipboard.write([message.excerpt, description].filter(Boolean).join("\n\n"));
     });
   }
 
-  _contextMessage() {
-    return this._messageForRow(this._contextRow);
-  }
-
   _messageForRow(target) {
     const row = target?.closest?.(".diagnostics-row");
-    if (!row || row.parentElement !== this.refs.scrollport) return null;
-    return this._getSortedMessages(this._getMessages())[Number(row.dataset.index)] ?? null;
+    if (this.destroyed || !row || row.parentElement !== this.refs.scrollport) return null;
+    // A publish can replace an item before the pending Etch patch retires its row.
+    const message = row.diagnosticMessage;
+    if (!message || !this.isSeverityVisible(message.severity)) return null;
+    if (this._lastMessageRevision !== this.pkg.messageRevision || !this._sortedMessagesCache)
+      return this._getMessages().includes(message) ? message : null;
+    return this._visibleCache?.messageIndices.has(message) ? message : null;
   }
 
-  _copyDetails() {
-    const message = this._contextMessage();
+  _copyDetails(message) {
     if (!message) return;
     // The linter's own bookkeeping is not part of what a provider reported.
     const internal = new Set(["key", "version", "displayRange", "normalizedFile"]);
@@ -796,7 +794,6 @@ class Diagnostics {
 
     for (let visibleIndex = start; visibleIndex < end; visibleIndex++) {
       const message = visible[visibleIndex];
-      const i = this._sortedIndexFor(visibleIndex);
 
       // A severity outside the model still gets a row: it is listed with its
       // raw name rather than rendering an empty cell.
@@ -890,17 +887,19 @@ class Diagnostics {
         );
       }
 
+      // Commands target the original DOM node. Retire it when its slot changes
+      // owner, including a replacement with an identical diagnostic key.
+      if (!this._rowIds.has(message)) this._rowIds.set(message, ++this._nextRowId);
       const item = (
         <tr
-          // Preserve painted rows when the window moves. A diagnostic key can
-          // repeat; the absolute visible index identifies this row's slot.
-          key={`diagnostics-row:${visibleIndex}`}
+          key={`diagnostics-row:${visibleIndex}:${this._rowIds.get(message)}`}
+          diagnosticMessage={message}
           class={
             "diagnostics-row data-table-row " +
             (severity ? severity.name : "unknown") +
             (message === this._focusedMessage ? " focused" : "")
           }
-          dataset={{ index: i, visibleIndex: visibleIndex }}
+          dataset={{ visibleIndex }}
         >
           <td class={scls}>{stxt}</td>
           <td class="diagnostics-provider" title={message.linterName}>
@@ -1073,16 +1072,11 @@ class Diagnostics {
       return this._visibleCache.messages;
     }
 
-    // The row index the click handler reads is an index into `sorted`, and a
-    // windowed render cannot recount it, so the mapping is kept alongside — as
-    // an array, since it is dense and read by position.
     const messages = [];
-    const indices = [];
     const messageIndices = new Map();
     let focusedReplacement = null;
     let navigationReplacement = null;
-    for (let i = 0; i < sorted.length; i++) {
-      const message = sorted[i];
+    for (const message of sorted) {
       if (!this.isSeverityVisible(message.severity)) continue;
       if (!messageIndices.has(message)) messageIndices.set(message, messages.length);
       if (
@@ -1100,7 +1094,6 @@ class Diagnostics {
         navigationReplacement = message;
       }
       messages.push(message);
-      indices.push(i);
     }
 
     if (this._focusedMessage && !messageIndices.has(this._focusedMessage)) {
@@ -1116,16 +1109,9 @@ class Diagnostics {
       sorted,
       generation: this._filterGeneration,
       messages,
-      indices,
       messageIndices,
     };
     return messages;
-  }
-
-  // The index into the sorted list of the row at this visible index.
-  _sortedIndexFor(visibleIndex) {
-    this._visibleMessages();
-    return this._visibleCache.indices[visibleIndex] ?? visibleIndex;
   }
 
   // Null during the first render: etch calls `render` before it has an element
