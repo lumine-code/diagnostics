@@ -91,11 +91,16 @@ class Diagnostics {
       }
     });
 
-    // Scrolling changes which rows exist. Passive, because the handler never
-    // calls preventDefault and a non-passive wheel path on a list this long is
-    // exactly what stutters.
+    // Keep the native event for thumb, reveal and accessibility scrolling.
+    this._disposables = new CompositeDisposable();
     const scrollContainer = this._scrollContainer();
     if (scrollContainer) {
+      this._disposables.add(
+        lumine.scrollbars.createPageScroller(scrollContainer, {
+          wheel: { getLineHeight: () => this._rowHeight || 16 },
+          onScroll: () => this._onScroll(true),
+        }),
+      );
       scrollContainer.addEventListener("scroll", this._onScroll, { passive: true });
 
       // Theme density can resize a row without resizing the viewport. Watch a
@@ -116,7 +121,6 @@ class Diagnostics {
     }
 
     // Register context menu and keyboard navigation commands
-    this._disposables = new CompositeDisposable();
     // The panel renders nothing while it is out of sight, so it has to be told
     // when it comes back. Neither transition resizes anything the observer
     // above is watching: a pane shows its active item by lifting a `display`,
@@ -591,12 +595,13 @@ class Diagnostics {
     return this.emitter.on("did-destroy", callback);
   }
 
-  update() {
+  update({ synchronous = false } = {}) {
     // Etch does not own .current. Clear the DOM class before patching, but keep
     // its logical index so restoring the highlight does not also reset scroll.
     const currentRow = this.element?.querySelector(".diagnostics-row.current");
     if (currentRow) currentRow.classList.remove("current");
-    return etch.update(this).then(() => {
+    const rendered = synchronous ? etch.updateSync(this) : etch.update(this);
+    return Promise.resolve(rendered).then(() => {
       if (this.destroyed || this._detailsMessage) return;
       const list = this._scrollContainer();
       if (this._listViewport && list?.clientHeight) {
@@ -1217,12 +1222,12 @@ class Diagnostics {
 
   // Scrolling only redraws when it has actually changed which rows belong on
   // screen. Without this the panel would re-render on every wheel tick.
-  _onScroll() {
+  _onScroll(beforePaint = false) {
     if (this.destroyed || this._detailsMessage) return;
     const total = this._isOnScreen() ? this._visibleMessages().length : 0;
     const next = this._visibleWindow(total);
     if (next.start === this._window.start && next.end === this._window.end) return;
-    return this.update();
+    return this.update({ synchronous: beforePaint === true });
   }
 
   // Keyboard navigation starts from the editor's current message even when

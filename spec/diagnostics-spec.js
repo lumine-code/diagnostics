@@ -1040,6 +1040,15 @@ describe("lib/diagnostics", () => {
       expect(excerpt.firstChild).toBe(content);
     });
 
+    it("mounts the wheel frame synchronously and skips the duplicate native notification", () => {
+      const render = spyOn(panel, "render").and.callThrough();
+      scrollContainer().scrollTop = 3000 * panel._rowHeight;
+      panel._onScroll(true);
+      expect(renderedIndices()).toContain(3000);
+      panel._onScroll();
+      expect(render).toHaveBeenCalledTimes(1);
+    });
+
     it("re-renders for a scroll that does change the window", () => {
       const update = spyOn(panel, "update").and.callThrough();
       scrollContainer().scrollTop = 2000 * panel._rowHeight;
