@@ -36,7 +36,7 @@ Commands available in `lumine-workspace`:
 Commands available in `.diagnostics`:
 
 - `diagnostics:copy-description`: copy the message under the pointer, with its long form,
-- `diagnostics:copy-details`: copy the whole message as JSON.
+- `diagnostics:copy-details`: copy the diagnostic as JSON, including its description, location, related messages and available fixes.
 
 ## Customization
 

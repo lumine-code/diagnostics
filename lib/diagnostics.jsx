@@ -4,6 +4,8 @@ const path = require("path");
 const { CompositeDisposable, Emitter } = require("lumine");
 const {
   renderExcerpt,
+  getMessageFile,
+  messageDetails,
   messageSubject,
   relatedFileTarget,
   supplementaryDescription,
@@ -144,12 +146,12 @@ class Diagnostics {
         "diagnostics:copy-description": {
           description: "Copy the selected message's text to the clipboard.",
           isAvailable: onDiagnostic,
-          didDispatch: ({ target }) => this._copyDescription(this._messageForRow(target)),
+          didDispatch: ({ target }) => this._copyMessage(this._messageForRow(target), "text"),
         },
         "diagnostics:copy-details": {
           description: "Copy the selected message with its file and line.",
           isAvailable: onDiagnostic,
-          didDispatch: ({ target }) => this._copyDetails(this._messageForRow(target)),
+          didDispatch: ({ target }) => this._copyMessage(this._messageForRow(target), "json"),
         },
         "core:move-up": (e) => {
           e.stopPropagation();
@@ -411,12 +413,26 @@ class Diagnostics {
     return sortedMessages;
   }
 
-  // Copy the provider's full text, including descriptions resolved on demand.
-  _copyDescription(message) {
+  async _copyMessage(message, format) {
     if (!message) return;
-    return this.pkg.resolveDescription(message).then((description) => {
-      lumine.clipboard.write([message.excerpt, description].filter(Boolean).join("\n\n"));
-    });
+    // A slow description must not overwrite a newer copy from this panel.
+    const request = Symbol();
+    this._copyRequest = request;
+    try {
+      const description = await this.pkg.resolveDescription(message);
+      if (this.destroyed || this._copyRequest !== request) return;
+      const text =
+        format === "json"
+          ? JSON.stringify(messageDetails(message, description), null, 2)
+          : [message.excerpt, description].filter(Boolean).join("\n\n");
+      await lumine.clipboard.write(text);
+    } catch (error) {
+      if (this.destroyed || this._copyRequest !== request) return;
+      lumine.notifications.addWarning("Unable to copy the diagnostic.", {
+        detail: error?.message ?? String(error),
+        dismissable: true,
+      });
+    }
   }
 
   _messageForRow(target) {
@@ -428,19 +444,6 @@ class Diagnostics {
     if (this._lastMessageRevision !== this.pkg.messageRevision || !this._sortedMessagesCache)
       return this._getMessages().includes(message) ? message : null;
     return this._visibleCache?.messageIndices.has(message) ? message : null;
-  }
-
-  _copyDetails(message) {
-    if (!message) return;
-    // TextBuffer and its history reference each other. Use the buffer only
-    // to supply a missing path and keep the original location for navigation.
-    const { buffer, ...location } = message.location;
-    location.file ??= buffer?.getPath?.();
-    // The linter's own bookkeeping is not part of what a provider reported.
-    const internal = new Set(["key", "version", "displayRange", "normalizedFile"]);
-    return lumine.clipboard.write(
-      JSON.stringify({ ...message, location }, (k, v) => (internal.has(k) ? undefined : v), 2),
-    );
   }
 
   /**
@@ -489,9 +492,10 @@ class Diagnostics {
     const { file, row, column, position, label } = target;
     const pathApi = /^[A-Za-z]:[\\/]|^\\\\/.test(file) ? path.win32 : path;
     const normalizePath = this.pkg.hub?.normalizePath;
+    const messageFile = getMessageFile(message);
     const sameFile = normalizePath
-      ? normalizePath(file) === normalizePath(message.location.file)
-      : file === message.location.file;
+      ? normalizePath(file) === normalizePath(messageFile)
+      : file === messageFile;
     const [root, relative] = sameFile ? [] : lumine.project.relativizePath(file);
     const name = root ? relative : pathApi.basename(file);
     return (

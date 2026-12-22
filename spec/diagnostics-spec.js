@@ -639,6 +639,70 @@ describe("lib/diagnostics", () => {
       }
     });
 
+    it("copies public fields without following provider objects or live markers", async () => {
+      const diagnostic = sofistikDiagnostic();
+      const copy = spyOn(lumine.clipboard, "write");
+      diagnostic.extension = diagnostic;
+      diagnostic.location.cell = 3;
+      diagnostic.relatedInformation[0].location.owner = diagnostic;
+      diagnostic.solutions = [
+        { position: diagnostic.location.position, replaceWith: "fixed", owner: diagnostic },
+      ];
+      Object.defineProperty(diagnostic.location, "displayRange", {
+        enumerable: true,
+        get() {
+          throw new Error("Copy read the live marker");
+        },
+      });
+      await publishOne(diagnostic);
+      await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
+
+      const result = JSON.parse(copy.calls.mostRecent().args[0]);
+      expect(result.location.cell).toBe(3);
+      expect(result.relatedInformation[0].location.file).toBe(mainFile);
+      expect(result.solutions[0].replaceWith).toBe("fixed");
+      expect(result.key).toBeUndefined();
+      expect(result.extension).toBeUndefined();
+    });
+
+    it("copies the same lazy description as text and in JSON", async () => {
+      const description = jasmine.createSpy("description").and.resolveTo("long form");
+      const copy = spyOn(lumine.clipboard, "write");
+      await publishOne({ description, code: 0 });
+      await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
+      const result = JSON.parse(copy.calls.mostRecent().args[0]);
+      expect(result.description).toBe("long form");
+      expect(result.code).toBe(0);
+      await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
+      expect(copy).toHaveBeenCalledWith("error at 0\n\nlong form");
+      expect(description).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a newer copy when an earlier description arrives late", async () => {
+      const pending = Promise.withResolvers();
+      const copy = spyOn(lumine.clipboard, "write");
+      await publishOne({ description: () => pending.promise });
+      const first = lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
+      await publishOne({ excerpt: "latest" });
+      await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
+      pending.resolve("late");
+      await first;
+      expect(copy).toHaveBeenCalledOnceWith("latest");
+    });
+
+    for (const command of ["copy-description", "copy-details"]) {
+      it(`reports a rejected clipboard write from ${command}`, async () => {
+        spyOn(lumine.clipboard, "write").and.rejectWith(new Error("Clipboard busy"));
+        spyOn(lumine.notifications, "addWarning");
+        await publishOne({});
+        await lumine.commands.dispatch(excerpt(), `diagnostics:${command}`);
+        expect(lumine.notifications.addWarning).toHaveBeenCalledOnceWith(
+          "Unable to copy the diagnostic.",
+          { detail: "Clipboard busy", dismissable: true },
+        );
+      });
+    }
+
     it("opens full details from a row command and returns to the same table with Back", async () => {
       spyOn(lumine.project, "relativizePath").and.callFake((file) => [
         projectPath,
@@ -1359,6 +1423,22 @@ describe("lib/diagnostics", () => {
 
       const row = panel.element.querySelector(".diagnostics-row");
       expect(row.querySelector(".diagnostics-file-path").textContent).toBe("untitled");
+    });
+
+    it("uses a named buffer in project rows and links to the same file", async () => {
+      const file = path.resolve("project", "src", "main.js");
+      editor.getBuffer().setPath(file);
+      spyOn(lumine.project, "relativizePath").and.returnValue(["project", "src/main.js"]);
+      await publishBufferMessage();
+      messages[0].relatedInformation = [
+        { message: "Origin", location: { file, position: messages[0].location.position } },
+      ];
+      front.render({ messages });
+      await panel.update();
+      expect(panel.element.querySelector(".diagnostics-file-path").title).toBe(file);
+      expect(panel.element.querySelector(".diagnostics-related-location").textContent).toBe(
+        "main.js:1:7",
+      );
     });
 
     it("copies a buffer-only location using its current path when available", async () => {
