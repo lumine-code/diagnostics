@@ -610,6 +610,35 @@ describe("lib/diagnostics", () => {
       expect(reveal).toHaveBeenCalledOnceWith(messages[0]);
     });
 
+    it("copies Ruff details without serializing the open editor buffer", async () => {
+      const editor = await lumine.workspace.open("example.py");
+      try {
+        const buffer = editor.getBuffer();
+        const file = editor.getPath();
+        const position = new Range([0, 9], [0, 36]);
+        const copy = spyOn(lumine.clipboard, "write");
+        await publishOne({
+          linterName: "Ruff Language Server",
+          severity: "warning",
+          excerpt: "Unnecessary dict comprehension for iterable; use `dict.fromkeys` instead",
+          code: "C420",
+          source: "Ruff",
+          location: { file, buffer, position },
+        });
+
+        await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
+
+        const details = JSON.parse(copy.calls.mostRecent().args[0]);
+        expect(details.code).toBe("C420");
+        expect(details.location.file).toBe(file);
+        expect(Range.fromObject(details.location.position)).toEqual(position);
+        expect(details.location.buffer).toBeUndefined();
+        expect(messages[0].location.buffer).toBe(buffer);
+      } finally {
+        editor.destroy();
+      }
+    });
+
     it("opens full details from a row command and returns to the same table with Back", async () => {
       spyOn(lumine.project, "relativizePath").and.callFake((file) => [
         projectPath,
@@ -1330,6 +1359,20 @@ describe("lib/diagnostics", () => {
 
       const row = panel.element.querySelector(".diagnostics-row");
       expect(row.querySelector(".diagnostics-file-path").textContent).toBe("untitled");
+    });
+
+    it("copies a buffer-only location using its current path when available", async () => {
+      const copy = spyOn(lumine.clipboard, "write");
+      await publishBufferMessage();
+      const row = panel.element.querySelector(".diagnostics-row");
+      for (const file of [undefined, path.resolve("saved.js")]) {
+        if (file) editor.getBuffer().setPath(file);
+        await lumine.commands.dispatch(row, "diagnostics:copy-details");
+        const { location } = JSON.parse(copy.calls.mostRecent().args[0]);
+        expect(location.file).toBe(file);
+        expect(location.buffer).toBeUndefined();
+        expect(messages[0].location.file).toBeUndefined();
+      }
     });
 
     it("reveals it through the workspace in the editor's shared scroll zone", async () => {

@@ -432,9 +432,15 @@ class Diagnostics {
 
   _copyDetails(message) {
     if (!message) return;
+    // TextBuffer and its history reference each other. Use the buffer only
+    // to supply a missing path and keep the original location for navigation.
+    const { buffer, ...location } = message.location;
+    location.file ??= buffer?.getPath?.();
     // The linter's own bookkeeping is not part of what a provider reported.
     const internal = new Set(["key", "version", "displayRange", "normalizedFile"]);
-    lumine.clipboard.write(JSON.stringify(message, (k, v) => (internal.has(k) ? undefined : v), 2));
+    return lumine.clipboard.write(
+      JSON.stringify({ ...message, location }, (k, v) => (internal.has(k) ? undefined : v), 2),
+    );
   }
 
   /**
