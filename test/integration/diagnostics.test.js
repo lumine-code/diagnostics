@@ -1,6 +1,9 @@
-const { Diagnostics } = require("../lib/diagnostics");
-const { Front } = require("../lib/front");
-const { normalize, fakeHub } = require("./fake-hub");
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
+const { Diagnostics } = require("../../lib/diagnostics");
+const { Front } = require("../../lib/front");
+const { normalize, fakeHub } = require("../../spec/fake-hub");
 const path = require("node:path");
 const { ipcRenderer } = require("electron");
 const { Range } = require("lumine");
@@ -46,7 +49,7 @@ describe("lib/diagnostics", () => {
     front.attach(fakeHub({ messages: () => messages, editor: () => cursorEditor }));
     panel = new Diagnostics(front);
     front.panel = panel;
-    jasmine.attachToDOM(panel.element);
+    globalThis.attachToDOM(panel.element);
     await panel.update();
   });
 
@@ -62,8 +65,8 @@ describe("lib/diagnostics", () => {
   };
 
   it("keeps the panel in the bottom dock", () => {
-    expect(panel.getDefaultLocation()).toBe("bottom");
-    expect(panel.getAllowedLocations()).toEqual(["bottom"]);
+    assert.equal(panel.getDefaultLocation(), "bottom");
+    assert.deepEqual(panel.getAllowedLocations(), ["bottom"]);
   });
 
   describe("the empty body", () => {
@@ -72,38 +75,38 @@ describe("lib/diagnostics", () => {
 
     it("keeps the header and replaces the empty body as diagnostics arrive and clear", async () => {
       const header = panel.element.querySelector("thead");
-      expect(emptyMessage()).toBe("No diagnostics in the active file");
-      expect(header.contains(panel.element.querySelector(".panel-empty-state"))).toBeFalse();
+      assert.equal(emptyMessage(), "No diagnostics in the active file");
+      assert.equal(header.contains(panel.element.querySelector(".panel-empty-state")), false);
 
       await publish(["warning"]);
-      expect(emptyMessage()).toBeUndefined();
-      expect(rowsInOrder()).toEqual(["Warning"]);
+      assert.equal(emptyMessage(), undefined);
+      assert.deepEqual(rowsInOrder(), ["Warning"]);
 
       await publish([]);
-      expect(emptyMessage()).toBe("No diagnostics in the active file");
-      expect(panel.element.querySelector("thead")).toBe(header);
-      expect(header.querySelector(".data-table-sort").disabled).toBeFalse();
+      assert.equal(emptyMessage(), "No diagnostics in the active file");
+      assert.equal(panel.element.querySelector("thead"), header);
+      assert.equal(header.querySelector(".data-table-sort").disabled, false);
     });
 
     it("distinguishes filtered messages from a scope that has no diagnostics", async () => {
       await publish(["warning"]);
       panel.toggleVisibility("warning");
       await panel.update();
-      expect(emptyMessage()).toBe("No diagnostics match the selected filters");
+      assert.equal(emptyMessage(), "No diagnostics match the selected filters");
 
       panel.toggleVisibility("warning");
       await panel.update();
-      expect(emptyMessage()).toBeUndefined();
+      assert.equal(emptyMessage(), undefined);
 
       front.hub.getCurrentMessages = () => [];
       await panel.update();
-      expect(emptyMessage()).toBe("No diagnostics in the active file");
+      assert.equal(emptyMessage(), "No diagnostics in the active file");
       front.setViewMode("project");
       await panel.update();
-      expect(emptyMessage()).toBeUndefined();
+      assert.equal(emptyMessage(), undefined);
 
       await publish([]);
-      expect(emptyMessage()).toBe("No diagnostics in the project");
+      assert.equal(emptyMessage(), "No diagnostics in the project");
     });
 
     it("reports omissions for the selected scope without adding a diagnostic row", async () => {
@@ -111,31 +114,31 @@ describe("lib/diagnostics", () => {
       front.hub.getOmittedCount = () => 27;
       front.hub.getCurrentOmittedCount = () => 1;
       await panel.update();
-      expect(emptyMessage()).toBe("No diagnostics were retained");
-      expect(notice()).toBe("1 diagnostic omitted by report limits");
-      expect(rowsInOrder()).toEqual([]);
+      assert.equal(emptyMessage(), "No diagnostics were retained");
+      assert.equal(notice(), "1 diagnostic omitted by report limits");
+      assert.deepEqual(rowsInOrder(), []);
 
       front.setViewMode("project");
       await publish(["warning"]);
-      expect(notice()).toBe("27 diagnostics omitted by report limits");
-      expect(rowsInOrder()).toEqual(["Warning"]);
+      assert.equal(notice(), "27 diagnostics omitted by report limits");
+      assert.deepEqual(rowsInOrder(), ["Warning"]);
 
       front.hub.getOmittedCount = () => 0;
       await panel.update();
-      expect(notice()).toBeUndefined();
+      assert.equal(notice(), undefined);
     });
 
     it("does not mistake an off-screen render window for an empty diagnostic set", async () => {
       await publish(["error"]);
       panel.element.style.display = "none";
       await panel.update();
-      expect(rowsInOrder()).toEqual([]);
-      expect(emptyMessage()).toBeUndefined();
+      assert.deepEqual(rowsInOrder(), []);
+      assert.equal(emptyMessage(), undefined);
 
       panel.element.style.display = "";
       await panel.update();
-      expect(rowsInOrder()).toEqual(["Error"]);
-      expect(emptyMessage()).toBeUndefined();
+      assert.deepEqual(rowsInOrder(), ["Error"]);
+      assert.equal(emptyMessage(), undefined);
     });
   });
 
@@ -148,16 +151,16 @@ describe("lib/diagnostics", () => {
 
     it("does not exist until the first arrow press, entering from the ends", async () => {
       await publish(["error", "warning", "info"]);
-      expect(focusedRows()).toBe(0);
+      assert.ok(focusedRows() === 0);
 
       panel._moveFocus(-1);
       await panel.update();
-      expect(focusedText()).toBe("info at 2");
+      assert.equal(focusedText(), "info at 2");
 
       panel._setFocusedMessage(null);
       panel._moveFocus(1);
       await panel.update();
-      expect(focusedText()).toBe("error at 0");
+      assert.equal(focusedText(), "error at 0");
     });
 
     it("tracks the message itself through a refresh, and dies with it", async () => {
@@ -165,18 +168,18 @@ describe("lib/diagnostics", () => {
       panel._moveFocus(1);
       await panel.update();
       const focused = panel._focusedMessage;
-      expect(focused.excerpt).toBe("error at 0");
+      assert.equal(focused.excerpt, "error at 0");
 
       // A refresh that keeps the message keeps the cursor on it.
       messages = [messages[1], messages[0]];
       await panel.update();
-      expect(panel._focusedMessage).toBe(focused);
-      expect(focusedText()).toBe("error at 0");
+      assert.equal(panel._focusedMessage, focused);
+      assert.equal(focusedText(), "error at 0");
 
       // One that drops the message drops the cursor's row with it.
       messages = messages.filter((candidate) => candidate !== focused);
       await panel.update();
-      expect(focusedRows()).toBe(0);
+      assert.ok(focusedRows() === 0);
     });
 
     it("confirm needs a cursor, reveals the message, and drops the cursor", async () => {
@@ -185,36 +188,42 @@ describe("lib/diagnostics", () => {
       await publish(["error", "warning"]);
 
       panel._confirmFocused();
-      expect(revealed).toEqual([]);
+      assert.deepEqual(revealed, []);
 
       panel._moveFocus(1);
       panel._confirmFocused();
       await panel.update();
-      expect(revealed).toEqual(["error at 0"]);
-      expect(focusedRows()).toBe(0);
+      assert.deepEqual(revealed, ["error at 0"]);
+      assert.ok(focusedRows() === 0);
     });
 
-    it("reveals the actual scrollport once when a focused row is confirmed without scrolling", async () => {
+    it("reveals the actual scrollport once when a focused row is confirmed without scrolling", async (t) => {
       await publish(["error", "warning"]);
       panel._setFocusedMessage(messages[0]);
       await panel.update();
       const scrollport = panel.refs.scrollport;
       const position = [scrollport.scrollTop, scrollport.scrollLeft];
-      const reveal = spyOn(lumine.scrollbars, "reveal");
-      const navigate = spyOn(front, "revealMessage");
+      const reveal = t.mock.method(lumine.scrollbars, "reveal", () => {});
+      const navigate = t.mock.method(front, "revealMessage", () => {});
 
       await lumine.commands.dispatch(panel.element, "core:confirm");
       await panel.update();
 
-      expect(navigate).toHaveBeenCalledOnceWith(messages[0]);
-      expect(reveal).toHaveBeenCalledOnceWith(scrollport);
-      expect([scrollport.scrollTop, scrollport.scrollLeft]).toEqual(position);
+      assert.deepEqual(
+        navigate.mock.calls.map((call) => call.arguments),
+        [[messages[0]]],
+      );
+      assert.deepEqual(
+        reveal.mock.calls.map((call) => call.arguments),
+        [[scrollport]],
+      );
+      assert.deepEqual([scrollport.scrollTop, scrollport.scrollLeft], position);
     });
 
-    it("does not reveal for an unfocused confirmation, a table header, or sorting", async () => {
+    it("does not reveal for an unfocused confirmation, a table header, or sorting", async (t) => {
       await publish(["error", "warning"]);
-      const reveal = spyOn(lumine.scrollbars, "reveal");
-      const navigate = spyOn(front, "revealMessage");
+      const reveal = t.mock.method(lumine.scrollbars, "reveal", () => {});
+      const navigate = t.mock.method(front, "revealMessage", () => {});
 
       await lumine.commands.dispatch(panel.element, "core:confirm");
       panel._setFocusedMessage(messages[0]);
@@ -224,22 +233,22 @@ describe("lib/diagnostics", () => {
       header.click();
       await panel.update();
 
-      expect(navigate).not.toHaveBeenCalled();
-      expect(reveal).not.toHaveBeenCalled();
+      assert.equal(navigate.mock.callCount(), 0);
+      assert.equal(reveal.mock.callCount(), 0);
     });
 
     it("leaving the panel drops the cursor", async () => {
       await publish(["error", "warning"]);
       panel._moveFocus(1);
       await panel.update();
-      expect(focusedRows()).toBe(1);
+      assert.equal(focusedRows(), 1);
 
       panel.element.dispatchEvent(new FocusEvent("focusout", { relatedTarget: null }));
       await panel.update();
-      expect(focusedRows()).toBe(0);
+      assert.ok(focusedRows() === 0);
     });
 
-    it("keeps focus on the latest object for an unchanged diagnostic key", async () => {
+    it("keeps focus on the latest object for an unchanged diagnostic key", async (t) => {
       await publish(["error", "warning"]);
       panel._setFocusedMessage(messages[0]);
       await panel.update();
@@ -249,17 +258,21 @@ describe("lib/diagnostics", () => {
       front.render({ added: [], removed: [], updated: [replacement], messages });
       await panel.update();
 
-      expect(panel._focusedMessage).toBe(replacement);
-      expect(focusedText()).toBe(original.excerpt);
-      expect(
+      assert.equal(panel._focusedMessage, replacement);
+      assert.equal(focusedText(), original.excerpt);
+      assert.equal(
         panel.element.querySelector(".diagnostics-row.focused .diagnostics-detail").textContent,
-      ).toBe("latest details");
-      const reveal = spyOn(front, "revealMessage");
+        "latest details",
+      );
+      const reveal = t.mock.method(front, "revealMessage", () => {});
       panel._confirmFocused();
-      expect(reveal).toHaveBeenCalledOnceWith(replacement);
+      assert.deepEqual(
+        reveal.mock.calls.map((call) => call.arguments),
+        [[replacement]],
+      );
     });
 
-    it("drops keyboard focus when its message is filtered out", async () => {
+    it("drops keyboard focus when its message is filtered out", async (t) => {
       await publish(["error", "warning"]);
       panel._setFocusedMessage(messages[0]);
       await panel.update();
@@ -267,10 +280,10 @@ describe("lib/diagnostics", () => {
       panel.toggleVisibility("error");
       await panel.update();
 
-      expect(panel._focusedMessage).toBeNull();
-      const reveal = spyOn(front, "revealMessage");
+      assert.equal(panel._focusedMessage, null);
+      const reveal = t.mock.method(front, "revealMessage", () => {});
       panel._confirmFocused();
-      expect(reveal).not.toHaveBeenCalled();
+      assert.equal(reveal.mock.callCount(), 0);
     });
   });
 
@@ -288,26 +301,35 @@ describe("lib/diagnostics", () => {
 
     const currentMessage = () => panel._currentMessage();
 
-    it("does not read other diagnostic ranges during a cursor update", async () => {
+    it("does not read other diagnostic ranges during a cursor update", async (t) => {
       messages = normalize(Array.from({ length: 2000 }, (_, row) => message("warning", row)));
       const target = messages[1];
-      const query = jasmine.createSpy("getMessagesAtPosition").and.returnValue([target]);
+      const returnValue = [target];
+      const query = t.mock.fn(() => returnValue);
       front.hub.getMessagesAtPosition = query;
       const reads = messages.map((entry) => {
-        const read = jasmine.createSpy("displayRange").and.throwError("range scanned");
+        const read = t.mock.fn(() => {
+          throw new Error("range scanned");
+        });
         Object.defineProperty(entry.location, "displayRange", { get: read });
         return read;
       });
       front.setEditor();
       front.render({ messages });
       await panel.update();
-      query.calls.reset();
+      query.mock.resetCalls();
 
       panel._updateCurrentRowHighlight();
 
-      expect(query).toHaveBeenCalledOnceWith(editor, editor.getCursorBufferPosition());
-      expect(reads.every((read) => read.calls.count() === 0)).toBe(true);
-      expect(currentMessage()).toBe(target);
+      assert.deepEqual(
+        query.mock.calls.map((call) => call.arguments),
+        [[editor, editor.getCursorBufferPosition()]],
+      );
+      assert.equal(
+        reads.every((read) => read.mock.callCount() === 0),
+        true,
+      );
+      assert.equal(currentMessage(), target);
     });
 
     it("takes the first visible candidate in the selected sort order", async () => {
@@ -317,18 +339,18 @@ describe("lib/diagnostics", () => {
       front.setEditor();
       front.render({ messages });
       await panel.update();
-      expect(currentMessage()).toBe(error);
+      assert.equal(currentMessage(), error);
 
       panel.setSortMethod("severity");
       await panel.update();
-      expect(currentMessage()).toBe(warning);
+      assert.equal(currentMessage(), warning);
 
       panel.toggleVisibility("warning");
       await panel.update();
-      expect(currentMessage()).toBe(error);
+      assert.equal(currentMessage(), error);
       panel.toggleVisibility("error");
       await panel.update();
-      expect(currentMessage()).toBeNull();
+      assert.equal(currentMessage(), null);
     });
 
     it("highlights only the queried editor's candidate in project mode", async () => {
@@ -343,21 +365,23 @@ describe("lib/diagnostics", () => {
       front.setViewMode("project");
       await panel.update();
 
-      expect(currentMessage()).toBe(own);
-      expect(panel._currentRowIndex).toBe(1);
+      assert.equal(currentMessage(), own);
+      assert.equal(panel._currentRowIndex, 1);
     });
 
-    it("accepts an empty indexed result without falling back to range scans", async () => {
+    it("accepts an empty indexed result without falling back to range scans", async (t) => {
       messages = normalize([message("warning", 1)]);
       front.hub.getMessagesAtPosition = () => [];
-      const range = jasmine.createSpy("displayRange").and.throwError("fallback scanned");
+      const range = t.mock.fn(() => {
+        throw new Error("fallback scanned");
+      });
       Object.defineProperty(messages[0].location, "displayRange", { get: range });
       front.setEditor();
       front.render({ messages });
       await panel.update();
 
-      expect(currentMessage()).toBeNull();
-      expect(range).not.toHaveBeenCalled();
+      assert.equal(currentMessage(), null);
+      assert.equal(range.mock.callCount(), 0);
     });
 
     it("uses the original current-file fallback when the hub has no index", async () => {
@@ -371,23 +395,25 @@ describe("lib/diagnostics", () => {
       front.setViewMode("project");
       await panel.update();
 
-      expect(currentMessage()).toBe(own);
+      assert.equal(currentMessage(), own);
     });
   });
 
   describe("the filter header", () => {
     it("renders one checkbox per severity, in precedence order, all checked", () => {
       const labels = Array.from(panel.element.querySelectorAll(".input-label"));
-      expect(labels.map((label) => label.className)).toEqual([
-        "input-label error",
-        "input-label warning",
-        "input-label info",
-        "input-label hint",
-      ]);
-      expect(labels.every((label) => label.querySelector("input").checked)).toBe(true);
-      expect(lumine.tooltips.findTooltips(labels[3])[0].getTitle()).toBe("Toggle Hint messages");
-      expect(labels[3].title).toBe("");
-      expect(labels[3].querySelector("input").getAttribute("aria-label")).toBe(
+      assert.deepEqual(
+        labels.map((label) => label.className),
+        ["input-label error", "input-label warning", "input-label info", "input-label hint"],
+      );
+      assert.equal(
+        labels.every((label) => label.querySelector("input").checked),
+        true,
+      );
+      assert.equal(lumine.tooltips.findTooltips(labels[3])[0].getTitle(), "Toggle Hint messages");
+      assert.equal(labels[3].title, "");
+      assert.equal(
+        labels[3].querySelector("input").getAttribute("aria-label"),
         "Toggle Hint messages",
       );
     });
@@ -395,10 +421,10 @@ describe("lib/diagnostics", () => {
     it("reuses native header tooltips through updates and disposes removed controls and the panel", async () => {
       const navigation = panel.element.querySelector(".diagnostics-navigation");
       const [tooltip] = lumine.tooltips.findTooltips(navigation);
-      expect(tooltip.getTitle()).toBe("Previous Diagnostic");
+      assert.equal(tooltip.getTitle(), "Previous Diagnostic");
       await publish(["warning", "error"]);
       await panel.update();
-      expect(lumine.tooltips.findTooltips(navigation)).toEqual([tooltip]);
+      assert.deepEqual(lumine.tooltips.findTooltips(navigation), [tooltip]);
 
       const filters = Array.from(panel.element.querySelectorAll(".input-label"));
       const removed = filters.at(-1);
@@ -406,45 +432,45 @@ describe("lib/diagnostics", () => {
       hub.getSeverities = () => front.severities.records.slice(0, -1);
       front.attach(hub);
       await panel.update();
-      expect(lumine.tooltips.findTooltips(removed)).toEqual([]);
-      expect(lumine.tooltips.findTooltips(navigation)).toEqual([tooltip]);
+      assert.deepEqual(lumine.tooltips.findTooltips(removed), []);
+      assert.deepEqual(lumine.tooltips.findTooltips(navigation), [tooltip]);
 
       await panel.destroy();
-      expect(lumine.tooltips.findTooltips(navigation)).toEqual([]);
+      assert.deepEqual(lumine.tooltips.findTooltips(navigation), []);
       panel = {};
     });
 
     it("hides only the severity that was toggled off", async () => {
       await publish(["error", "hint", "warning"]);
-      expect(rowsInOrder().length).toBe(3);
+      assert.equal(rowsInOrder().length, 3);
 
       panel.toggleVisibility("hint");
       await panel.update();
-      expect(rowsInOrder()).toEqual(["Error", "Warning"]);
+      assert.deepEqual(rowsInOrder(), ["Error", "Warning"]);
 
       panel.toggleVisibility("hint");
       await panel.update();
-      expect(rowsInOrder().length).toBe(3);
+      assert.equal(rowsInOrder().length, 3);
     });
 
     it("shows everything by default", () => {
-      expect(panel.hiddenSeverities.size).toBe(0);
-      expect(panel.isSeverityVisible("hint")).toBe(true);
-      expect(panel.isSeverityVisible("boom")).toBe(true);
+      assert.ok(panel.hiddenSeverities.size === 0);
+      assert.equal(panel.isSeverityVisible("hint"), true);
+      assert.equal(panel.isSeverityVisible("boom"), true);
     });
   });
 
   describe("the severity sort", () => {
     it("orders error, warning, info, hint", async () => {
       await publish(["hint", "info", "error", "warning"]);
-      expect(rowsInOrder()).toEqual(["Error", "Warning", "Info", "Hint"]);
+      assert.deepEqual(rowsInOrder(), ["Error", "Warning", "Info", "Hint"]);
     });
 
     // The severityOrder literal this replaced produced NaN for an unknown
     // severity, which silently scrambled the whole table.
     it("puts an unknown severity last instead of scrambling the order", async () => {
       await publish(["boom", "hint", "error"]);
-      expect(rowsInOrder()).toEqual(["Error", "Hint", "boom"]);
+      assert.deepEqual(rowsInOrder(), ["Error", "Hint", "boom"]);
     });
   });
 
@@ -453,55 +479,50 @@ describe("lib/diagnostics", () => {
 
     it("exposes the active direction and sorts a new column ascending first", async () => {
       await publish(["warning", "error"]);
-      expect(headers().map((header) => header.getAttribute("scope"))).toEqual([
-        "col",
-        "col",
-        "col",
-        "col",
-      ]);
-      expect(headers().map((header) => header.getAttribute("aria-sort"))).toEqual([
-        "ascending",
-        "none",
-        "none",
-        null,
-      ]);
+      assert.deepEqual(
+        headers().map((header) => header.getAttribute("scope")),
+        ["col", "col", "col", "col"],
+      );
+      assert.deepEqual(
+        headers().map((header) => header.getAttribute("aria-sort")),
+        ["ascending", "none", "none", null],
+      );
 
       const position = headers()[2].querySelector("button");
       position.click();
       await panel.update();
-      expect(headers()[2].getAttribute("aria-sort")).toBe("ascending");
-      expect(rowsInOrder()).toEqual(["Warning", "Error"]);
+      assert.equal(headers()[2].getAttribute("aria-sort"), "ascending");
+      assert.deepEqual(rowsInOrder(), ["Warning", "Error"]);
       position.click();
       await panel.update();
-      expect(headers()[2].getAttribute("aria-sort")).toBe("descending");
-      expect(rowsInOrder()).toEqual(["Error", "Warning"]);
-      expect(headers()[0].getAttribute("aria-sort")).toBe("none");
-      expect(headers()[3].querySelector(".data-table-sort")).toBeNull();
+      assert.equal(headers()[2].getAttribute("aria-sort"), "descending");
+      assert.deepEqual(rowsInOrder(), ["Error", "Warning"]);
+      assert.equal(headers()[0].getAttribute("aria-sort"), "none");
+      assert.equal(headers()[3].querySelector(".data-table-sort"), null);
     });
 
-    it("keeps header commands from confirming or cancelling a diagnostic row", async () => {
+    it("keeps header commands from confirming or cancelling a diagnostic row", async (t) => {
       await publish(["warning", "error"]);
       panel._moveFocus(1);
       await panel.update();
       const button = headers()[0].querySelector("button");
-      const confirm = spyOn(panel, "_confirmFocused");
-      const cancel = spyOn(panel, "_cancelFocus");
+      const confirm = t.mock.method(panel, "_confirmFocused", () => {});
+      const cancel = t.mock.method(panel, "_cancelFocus", () => {});
 
       lumine.commands.dispatch(button, "core:confirm");
       lumine.commands.dispatch(button, "core:cancel");
-      expect(confirm).not.toHaveBeenCalled();
-      expect(cancel).not.toHaveBeenCalled();
+      assert.equal(confirm.mock.callCount(), 0);
+      assert.equal(cancel.mock.callCount(), 0);
 
       lumine.commands.dispatch(panel.element, "core:confirm");
       lumine.commands.dispatch(panel.element, "core:cancel");
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(cancel).toHaveBeenCalledTimes(1);
+      assert.equal(confirm.mock.callCount(), 1);
+      assert.equal(cancel.mock.callCount(), 1);
     });
 
-    jasmine.itWithDocumentFocus(
+    globalThis.itWithDocumentFocus(
       "sorts with native Enter and keeps focus on the header",
-      async () => {
-        jasmine.useRealClock();
+      async (t) => {
         const bindings = [
           lumine.keymaps.add(
             "diagnostics-sort-core-spec",
@@ -511,13 +532,13 @@ describe("lib/diagnostics", () => {
           ),
           lumine.keymaps.add(
             "diagnostics-sort-panel-spec",
-            lumine.keymaps.readKeymap(require.resolve("../keymaps/main.jsonc")),
+            lumine.keymaps.readKeymap(require.resolve("../../keymaps/main.jsonc")),
           ),
         ];
         try {
           await publish(["warning", "error"]);
           const button = headers()[2].querySelector("button");
-          const confirm = spyOn(panel, "_confirmFocused");
+          const confirm = t.mock.method(panel, "_confirmFocused", () => {});
           button.focus();
 
           for (const type of ["keyDown", "char", "keyUp"]) {
@@ -528,9 +549,9 @@ describe("lib/diagnostics", () => {
           }
           await conditionPromise(() => headers()[2].getAttribute("aria-sort") === "ascending");
 
-          expect(rowsInOrder()).toEqual(["Warning", "Error"]);
-          expect(document.activeElement).toBe(button);
-          expect(confirm).not.toHaveBeenCalled();
+          assert.deepEqual(rowsInOrder(), ["Warning", "Error"]);
+          assert.equal(document.activeElement, button);
+          assert.equal(confirm.mock.callCount(), 0);
         } finally {
           bindings.forEach((binding) => binding.dispose());
         }
@@ -582,41 +603,54 @@ describe("lib/diagnostics", () => {
       description: `sofistik-preprocessor: G012\n\n${mainFile}:722:1: Original preprocessor source.\n${includeFile}:21:3: Preprocessor parameter definition.`,
     });
 
-    it("keeps the diagnostic summary and its original source distinct from the row target", async () => {
-      const open = spyOn(lumine.workspace, "open").and.resolveTo();
-      const reveal = spyOn(front, "revealMessage");
+    it("keeps the diagnostic summary and its original source distinct from the row target", async (t) => {
+      const open = t.mock.method(lumine.workspace, "open", async () => {});
+      const reveal = t.mock.method(front, "revealMessage", () => {});
       const diagnostic = sofistikDiagnostic();
       await publishOne(diagnostic);
 
-      expect(excerpt().textContent.trim()).toBe(diagnostic.excerpt);
-      expect(cell().querySelector(".diagnostics-code").textContent).toBe("G012");
-      expect(cell().querySelector(".diagnostics-detail-toggle")).toBeNull();
-      expect(cell().textContent).not.toContain(projectPath);
-      expect(panel.element.querySelector(".diagnostics-position").textContent).toContain("1016:1");
+      assert.equal(excerpt().textContent.trim(), diagnostic.excerpt);
+      assert.equal(cell().querySelector(".diagnostics-code").textContent, "G012");
+      assert.equal(cell().querySelector(".diagnostics-detail-toggle"), null);
+      assert.ok(!cell().textContent.includes(projectPath));
+      assert.ok(
+        panel.element.querySelector(".diagnostics-position").textContent.includes("1016:1"),
+      );
 
       const origin = cell().querySelector("button.diagnostics-related-location");
-      expect(origin.textContent.trim()).toBe("[c] main.dat:722:1");
+      assert.equal(origin.textContent.trim(), "[c] main.dat:722:1");
       altClick(origin);
       await panel.update();
-      expect(open).toHaveBeenCalledOnceWith(mainFile, {
-        initialLine: 721,
-        initialColumn: 0,
-        pending: true,
-      });
-      expect(reveal).not.toHaveBeenCalled();
-      expect(details()).toBeNull();
+      assert.deepEqual(
+        open.mock.calls.map((call) => call.arguments),
+        [
+          [
+            mainFile,
+            {
+              initialLine: 721,
+              initialColumn: 0,
+              pending: true,
+            },
+          ],
+        ],
+      );
+      assert.equal(reveal.mock.callCount(), 0);
+      assert.equal(details(), null);
 
       excerpt().click();
-      expect(reveal).toHaveBeenCalledOnceWith(messages[0]);
+      assert.deepEqual(
+        reveal.mock.calls.map((call) => call.arguments),
+        [[messages[0]]],
+      );
     });
 
-    it("copies Ruff details without serializing the open editor buffer", async () => {
+    it("copies Ruff details without serializing the open editor buffer", async (t) => {
       const editor = await lumine.workspace.open("example.py");
       try {
         const buffer = editor.getBuffer();
         const file = editor.getPath();
         const position = new Range([0, 9], [0, 36]);
-        const copy = spyOn(lumine.clipboard, "write");
+        const copy = t.mock.method(lumine.clipboard, "write", () => {});
         await publishOne({
           linterName: "Ruff Language Server",
           severity: "warning",
@@ -628,20 +662,20 @@ describe("lib/diagnostics", () => {
 
         await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
 
-        const details = JSON.parse(copy.calls.mostRecent().args[0]);
-        expect(details.code).toBe("C420");
-        expect(details.location.file).toBe(file);
-        expect(Range.fromObject(details.location.position)).toEqual(position);
-        expect(details.location.buffer).toBeUndefined();
-        expect(messages[0].location.buffer).toBe(buffer);
+        const details = JSON.parse(copy.mock.calls.at(-1).arguments[0]);
+        assert.equal(details.code, "C420");
+        assert.equal(details.location.file, file);
+        assert.deepEqual(Range.fromObject(details.location.position), position);
+        assert.equal(details.location.buffer, undefined);
+        assert.equal(messages[0].location.buffer, buffer);
       } finally {
         editor.destroy();
       }
     });
 
-    it("copies public fields without following provider objects or live markers", async () => {
+    it("copies public fields without following provider objects or live markers", async (t) => {
       const diagnostic = sofistikDiagnostic();
-      const copy = spyOn(lumine.clipboard, "write");
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
       diagnostic.extension = diagnostic;
       diagnostic.location.cell = 3;
       diagnostic.relatedInformation[0].location.owner = diagnostic;
@@ -657,59 +691,68 @@ describe("lib/diagnostics", () => {
       await publishOne(diagnostic);
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
 
-      const result = JSON.parse(copy.calls.mostRecent().args[0]);
-      expect(result.location.cell).toBe(3);
-      expect(result.relatedInformation[0].location.file).toBe(mainFile);
-      expect(result.solutions[0].replaceWith).toBe("fixed");
-      expect(result.key).toBeUndefined();
-      expect(result.extension).toBeUndefined();
+      const result = JSON.parse(copy.mock.calls.at(-1).arguments[0]);
+      assert.equal(result.location.cell, 3);
+      assert.equal(result.relatedInformation[0].location.file, mainFile);
+      assert.equal(result.solutions[0].replaceWith, "fixed");
+      assert.equal(result.key, undefined);
+      assert.equal(result.extension, undefined);
     });
 
-    it("copies the same lazy description as text and in JSON", async () => {
-      const description = jasmine.createSpy("description").and.resolveTo("long form");
-      const copy = spyOn(lumine.clipboard, "write");
+    it("copies the same lazy description as text and in JSON", async (t) => {
+      const description = t.mock.fn(async () => "long form");
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
       await publishOne({ description, code: 0 });
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
-      const result = JSON.parse(copy.calls.mostRecent().args[0]);
-      expect(result.description).toBe("long form");
-      expect(result.code).toBe(0);
+      const result = JSON.parse(copy.mock.calls.at(-1).arguments[0]);
+      assert.equal(result.description, "long form");
+      assert.ok(result.code === 0);
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
-      expect(copy).toHaveBeenCalledWith("error at 0\n\nlong form");
-      expect(description).toHaveBeenCalledTimes(1);
+      assert.ok(
+        copy.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, ["error at 0\n\nlong form"]),
+        ),
+      );
+      assert.equal(description.mock.callCount(), 1);
     });
 
-    it("keeps a newer copy when an earlier description arrives late", async () => {
+    it("keeps a newer copy when an earlier description arrives late", async (t) => {
       const pending = Promise.withResolvers();
-      const copy = spyOn(lumine.clipboard, "write");
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
       await publishOne({ description: () => pending.promise });
       const first = lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
       await publishOne({ excerpt: "latest" });
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
       pending.resolve("late");
       await first;
-      expect(copy).toHaveBeenCalledOnceWith("latest");
+      assert.deepEqual(
+        copy.mock.calls.map((call) => call.arguments),
+        [["latest"]],
+      );
     });
 
     for (const command of ["copy-description", "copy-details"]) {
-      it(`reports a rejected clipboard write from ${command}`, async () => {
-        spyOn(lumine.clipboard, "write").and.rejectWith(new Error("Clipboard busy"));
-        spyOn(lumine.notifications, "addWarning");
+      it(`reports a rejected clipboard write from ${command}`, async (t) => {
+        t.mock.method(lumine.clipboard, "write", async () => {
+          throw new Error("Clipboard busy");
+        });
+        t.mock.method(lumine.notifications, "addWarning", () => {});
         await publishOne({});
         await lumine.commands.dispatch(excerpt(), `diagnostics:${command}`);
-        expect(lumine.notifications.addWarning).toHaveBeenCalledOnceWith(
-          "Unable to copy the diagnostic.",
-          { detail: "Clipboard busy", dismissable: true },
+        assert.deepEqual(
+          lumine.notifications.addWarning.mock.calls.map((call) => call.arguments),
+          [["Unable to copy the diagnostic.", { detail: "Clipboard busy", dismissable: true }]],
         );
       });
     }
 
-    it("opens full details from a row command and returns to the same table with Back", async () => {
-      spyOn(lumine.project, "relativizePath").and.callFake((file) => [
+    it("opens full details from a row command and returns to the same table with Back", async (t) => {
+      t.mock.method(lumine.project, "relativizePath", (file) => [
         projectPath,
         path.relative(projectPath, file),
       ]);
-      const open = spyOn(lumine.workspace, "open").and.resolveTo();
-      const reveal = spyOn(front, "revealMessage");
+      const open = t.mock.method(lumine.workspace, "open", async () => {});
+      const reveal = t.mock.method(front, "revealMessage", () => {});
       const diagnostic = sofistikDiagnostic();
       await publishOne(diagnostic);
       const list = table();
@@ -717,31 +760,39 @@ describe("lib/diagnostics", () => {
       await panel.update();
 
       const region = details();
-      expect(list.hidden).toBeTrue();
-      expect(region.closest("tbody")).toBeNull();
-      expect(region.textContent).toContain(diagnostic.excerpt);
-      expect(region.textContent).toContain("Original preprocessor source.");
-      expect(region.textContent).toContain("Preprocessor parameter definition.");
-      expect(region.textContent).not.toContain(projectPath);
+      assert.equal(list.hidden, true);
+      assert.equal(region.closest("tbody"), null);
+      assert.ok(region.textContent.includes(diagnostic.excerpt));
+      assert.ok(region.textContent.includes("Original preprocessor source."));
+      assert.ok(region.textContent.includes("Preprocessor parameter definition."));
+      assert.ok(!region.textContent.includes(projectPath));
       const related = Array.from(region.querySelectorAll("button.diagnostics-related-location"));
-      expect(related.map((link) => link.textContent.trim().replaceAll("\\", "/"))).toEqual([
-        "[c] main.dat:722:1",
-        "includes/loads.dat:21:3",
-      ]);
+      assert.deepEqual(
+        related.map((link) => link.textContent.trim().replaceAll("\\", "/")),
+        ["[c] main.dat:722:1", "includes/loads.dat:21:3"],
+      );
       related[1].click();
-      expect(open).toHaveBeenCalledOnceWith(includeFile, {
-        initialLine: 20,
-        initialColumn: 2,
-        pending: true,
-      });
-      expect(reveal).not.toHaveBeenCalled();
+      assert.deepEqual(
+        open.mock.calls.map((call) => call.arguments),
+        [
+          [
+            includeFile,
+            {
+              initialLine: 20,
+              initialColumn: 2,
+              pending: true,
+            },
+          ],
+        ],
+      );
+      assert.equal(reveal.mock.callCount(), 0);
 
-      expect(back().getAttribute("aria-label")).toBe("Back to diagnostics");
+      assert.equal(back().getAttribute("aria-label"), "Back to diagnostics");
       back().click();
       await panel.update();
-      expect(details()).toBeNull();
-      expect(table()).toBe(list);
-      expect(list.hidden).toBeFalse();
+      assert.equal(details(), null);
+      assert.equal(table(), list);
+      assert.equal(list.hidden, false);
     });
 
     it("preserves provider prose and displays a URI-only related item as text", async () => {
@@ -756,45 +807,46 @@ describe("lib/diagnostics", () => {
       altClick(excerpt());
       await panel.update();
 
-      expect(table().hidden).toBeTrue();
-      expect(details().querySelector(".diagnostics-message-details-description").textContent).toBe(
+      assert.equal(table().hidden, true);
+      assert.equal(
+        details().querySelector(".diagnostics-message-details-description").textContent,
         description,
       );
       const related = details().querySelector(".diagnostics-message-details-related li");
-      expect(related.textContent).toContain("Generated source.");
-      expect(related.textContent).toContain(uri);
-      expect(related.querySelector("a, button")).toBeNull();
+      assert.ok(related.textContent.includes("Generated source."));
+      assert.ok(related.textContent.includes(uri));
+      assert.equal(related.querySelector("a, button"), null);
     });
 
     it("renders zero as a structured diagnostic code", async () => {
       await publishOne({ code: 0 });
-      expect(cell().querySelector(".diagnostics-code").textContent).toBe("0");
+      assert.equal(cell().querySelector(".diagnostics-code").textContent, "0");
     });
 
     it("fits the SOFiSTiK excerpt and fills the dock with details until Back restores the row", async () => {
-      const stylesheet = lumine.themes.requireStylesheet(require.resolve("../styles/main.css"));
+      const stylesheet = lumine.themes.requireStylesheet(require.resolve("../../styles/main.css"));
       try {
         panel.element.style.width = "700px";
         panel.element.style.height = "160px";
         await publishOne(sofistikDiagnostic());
 
         const rowHeight = cell().closest("tr").getBoundingClientRect().height;
-        expect(excerpt().clientWidth).toBeGreaterThan(0);
-        expect(excerpt().scrollWidth).toBeLessThanOrEqual(excerpt().clientWidth);
+        assert.ok(excerpt().clientWidth > 0);
+        assert.ok(excerpt().scrollWidth <= excerpt().clientWidth);
 
         altClick(excerpt());
         await panel.update();
 
-        expect(table().getBoundingClientRect().height).toBe(0);
+        assert.ok(table().getBoundingClientRect().height === 0);
         const panelBounds = panel.element.getBoundingClientRect();
         const detailsBounds = details().getBoundingClientRect();
-        expect(detailsBounds.height).toBeGreaterThan(panelBounds.height - rowHeight);
-        expect(detailsBounds.bottom).toBeLessThanOrEqual(panelBounds.bottom);
+        assert.ok(detailsBounds.height > panelBounds.height - rowHeight);
+        assert.ok(detailsBounds.bottom <= panelBounds.bottom);
 
         back().click();
         await panel.update();
-        expect(cell().closest("tr").getBoundingClientRect().height).toBe(rowHeight);
-        expect(details()).toBeNull();
+        assert.equal(cell().closest("tr").getBoundingClientRect().height, rowHeight);
+        assert.equal(details(), null);
       } finally {
         stylesheet.dispose();
       }
@@ -802,17 +854,17 @@ describe("lib/diagnostics", () => {
 
     it("renders the excerpt beside a string description", async () => {
       await publishOne({ description: "Ruff: F401" });
-      expect(cell().querySelector(".diagnostics-excerpt").textContent.trim()).toBe("error at 0");
+      assert.equal(cell().querySelector(".diagnostics-excerpt").textContent.trim(), "error at 0");
       const detail = cell().querySelector(".diagnostics-detail");
-      expect(detail.textContent).toBe("Ruff: F401");
-      expect(detail.title).toBe("Ruff: F401");
+      assert.equal(detail.textContent, "Ruff: F401");
+      assert.equal(detail.title, "Ruff: F401");
     });
 
     it("renders only the excerpt when the message has no long form", async () => {
       await publishOne({});
-      expect(cell().querySelector(".diagnostics-excerpt").textContent.trim()).toBe("error at 0");
-      expect(cell().querySelector(".diagnostics-detail")).toBeNull();
-      expect(cell().querySelector(".diagnostics-more-info")).toBeNull();
+      assert.equal(cell().querySelector(".diagnostics-excerpt").textContent.trim(), "error at 0");
+      assert.equal(cell().querySelector(".diagnostics-detail"), null);
+      assert.equal(cell().querySelector(".diagnostics-more-info"), null);
     });
 
     it("resolves a lazy description on opening details and returns to the list with Escape", async () => {
@@ -823,52 +875,60 @@ describe("lib/diagnostics", () => {
           return Promise.resolve("the long form");
         },
       });
-      expect(calls).toBe(0);
-      expect(cell().querySelector(".diagnostics-detail")).toBeNull();
+      assert.ok(calls === 0);
+      assert.equal(cell().querySelector(".diagnostics-detail"), null);
 
       altClick(excerpt());
       await settle();
 
-      expect(calls).toBe(1);
-      expect(details().textContent).toContain("the long form");
+      assert.equal(calls, 1);
+      assert.ok(details().textContent.includes("the long form"));
 
       await lumine.commands.dispatch(back(), "core:cancel");
       await panel.update();
-      expect(details()).toBeNull();
-      expect(table().hidden).toBeFalse();
+      assert.equal(details(), null);
+      assert.equal(table().hidden, false);
     });
 
-    it("opens the message url externally instead of revealing the message", async () => {
-      spyOn(lumine.shell, "openExternal").and.resolveTo();
-      const reveal = spyOn(front, "revealMessage");
+    it("opens the message url externally instead of revealing the message", async (t) => {
+      t.mock.method(lumine.shell, "openExternal", async () => {});
+      const reveal = t.mock.method(front, "revealMessage", () => {});
       await publishOne({ url: "https://docs.astral.sh/ruff/rules/unused-import" });
 
       cell().querySelector(".diagnostics-more-info").click();
 
-      expect(lumine.shell.openExternal).toHaveBeenCalledWith(
-        "https://docs.astral.sh/ruff/rules/unused-import",
+      assert.ok(
+        lumine.shell.openExternal.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, ["https://docs.astral.sh/ruff/rules/unused-import"]),
+        ),
       );
-      expect(reveal).not.toHaveBeenCalled();
+      assert.equal(reveal.mock.callCount(), 0);
     });
 
     it("does not render an unsupported provider URL", async () => {
       await publishOne({ url: "javascript:alert(1)" });
 
-      expect(cell().querySelector(".diagnostics-more-info")).toBeNull();
+      assert.equal(cell().querySelector(".diagnostics-more-info"), null);
     });
 
-    it("reports a failure to open provider documentation", async () => {
+    it("reports a failure to open provider documentation", async (t) => {
       const error = new Error("no browser");
-      spyOn(lumine.shell, "openExternal").and.rejectWith(error);
-      spyOn(lumine.notifications, "addWarning");
+      t.mock.method(lumine.shell, "openExternal", async () => {
+        throw error;
+      });
+      t.mock.method(lumine.notifications, "addWarning", () => {});
       await publishOne({ url: "https://example.com/rule" });
 
       cell().querySelector(".diagnostics-more-info").click();
-      await conditionPromise(() => lumine.notifications.addWarning.calls.any());
+      await conditionPromise(() => lumine.notifications.addWarning.mock.callCount() > 0);
 
-      expect(lumine.notifications.addWarning).toHaveBeenCalledWith(
-        "Unable to open the linter documentation.",
-        { detail: error.message, dismissable: true },
+      assert.ok(
+        lumine.notifications.addWarning.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [
+            "Unable to open the linter documentation.",
+            { detail: error.message, dismissable: true },
+          ]),
+        ),
       );
     });
   });
@@ -876,41 +936,47 @@ describe("lib/diagnostics", () => {
   it("labels a row of unknown severity with its raw name, not undefined", async () => {
     await publish(["boom"]);
     const row = panel.element.querySelector(".diagnostics-row");
-    expect(row.classList.contains("unknown")).toBe(true);
-    expect(row.querySelector(".diagnostics-severity").textContent).toBe("boom");
+    assert.equal(row.classList.contains("unknown"), true);
+    assert.equal(row.querySelector(".diagnostics-severity").textContent, "boom");
   });
 
-  it("uses the command target regardless of the previous context click", async () => {
+  it("uses the command target regardless of the previous context click", async (t) => {
     await publish(["error", "warning"]);
     const [first, second] = panel.element.querySelectorAll(".diagnostics-excerpt");
-    const copy = spyOn(lumine.clipboard, "write");
+    const copy = t.mock.method(lumine.clipboard, "write", () => {});
     first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     await lumine.commands.dispatch(second, "diagnostics:copy-description");
-    expect(copy).toHaveBeenCalledOnceWith("warning at 1");
-    copy.calls.reset();
+    assert.deepEqual(
+      copy.mock.calls.map((call) => call.arguments),
+      [["warning at 1"]],
+    );
+    copy.mock.resetCalls();
     await lumine.commands.dispatch(second, "diagnostics:copy-details");
-    expect(JSON.parse(copy.calls.mostRecent().args[0]).excerpt).toBe("warning at 1");
-    expect(lumine.commands.canDispatch(panel.element, "diagnostics:copy-details")).toBeFalse();
+    assert.equal(JSON.parse(copy.mock.calls.at(-1).arguments[0]).excerpt, "warning at 1");
+    assert.equal(lumine.commands.canDispatch(panel.element, "diagnostics:copy-details"), false);
   });
 
   for (const reuseArray of [false, true]) {
-    it(`retires a stale menu target after replacing a message in a ${reuseArray ? "reused" : "new"} array`, async () => {
+    it(`retires a stale menu target after replacing a message in a ${reuseArray ? "reused" : "new"} array`, async (t) => {
       await publish(["error"]);
       const old = panel.element.querySelector(".diagnostics-row");
-      const copy = spyOn(lumine.clipboard, "write");
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
       const replacement = { ...messages[0], description: "Replacement" };
       if (reuseArray) messages[0] = replacement;
       else messages = [replacement];
       front.render({ messages });
 
       for (const command of ["open-details", "copy-details", "copy-description"])
-        expect(lumine.commands.canDispatch(old, `diagnostics:${command}`)).toBeFalse();
+        assert.equal(lumine.commands.canDispatch(old, `diagnostics:${command}`), false);
       await panel.update();
-      expect(old.isConnected).toBeFalse();
-      expect(lumine.commands.canDispatch(old, "diagnostics:copy-details")).toBeFalse();
+      assert.equal(old.isConnected, false);
+      assert.equal(lumine.commands.canDispatch(old, "diagnostics:copy-details"), false);
       const current = panel.element.querySelector(".diagnostics-row");
       await lumine.commands.dispatch(current, "diagnostics:copy-description");
-      expect(copy).toHaveBeenCalledOnceWith("error at 0\n\nReplacement");
+      assert.deepEqual(
+        copy.mock.calls.map((call) => call.arguments),
+        [["error at 0\n\nReplacement"]],
+      );
     });
   }
 
@@ -935,7 +1001,7 @@ describe("lib/diagnostics", () => {
       // definite height, never scrolls, and the window is the whole list. The
       // row height and the scroll container are the subject here, so the real
       // rules have to be in the document.
-      stylesheet = lumine.themes.requireStylesheet(require.resolve("../styles/main.css"));
+      stylesheet = lumine.themes.requireStylesheet(require.resolve("../../styles/main.css"));
       // The panel is height:100% of whatever holds it, and the spec's wrapper
       // has no height to inherit.
       panel.element.style.height = "300px";
@@ -955,25 +1021,26 @@ describe("lib/diagnostics", () => {
     });
 
     it("renders a small window rather than a row per message", () => {
-      expect(rows().length).toBeGreaterThan(0);
-      expect(rows().length).toBeLessThan(200);
+      assert.ok(rows().length > 0);
+      assert.ok(rows().length < 200);
     });
 
     it("keeps the scroll height of the whole list", () => {
       const rowHeight = panel._rowHeight;
-      expect(rowHeight).toBeGreaterThan(0);
+      assert.ok(rowHeight > 0);
       // scrollHeight rounds to pixels; spacers retain fractional row heights.
       // The header is not part of the scrolling area.
-      expect(Math.abs(scrollContainer().scrollHeight - TOTAL * rowHeight)).toBeLessThan(rowHeight);
+      assert.ok(Math.abs(scrollContainer().scrollHeight - TOTAL * rowHeight) < rowHeight);
     });
 
-    it("measures fractional row heights without rounding every spacer", () => {
+    it("measures fractional row heights without rounding every spacer", (t) => {
       panel._rowHeight = 0;
       const row = rows()[0];
       const bounds = row.getBoundingClientRect();
-      spyOn(row, "getBoundingClientRect").and.returnValue({ ...bounds, height: 25.375 });
+      const returnValue = { ...bounds, height: 25.375 };
+      t.mock.method(row, "getBoundingClientRect", () => returnValue);
 
-      expect(panel._measureRowHeight()).toBe(25.375);
+      assert.equal(panel._measureRowHeight(), 25.375);
     });
 
     it("rebuilds virtual spacers when the theme changes row height alone", async () => {
@@ -985,12 +1052,12 @@ describe("lib/diagnostics", () => {
       await conditionPromise(() => panel._rowHeight === height);
       await panel.update();
 
-      expect(rows()[0].getBoundingClientRect().height).toBe(height);
-      expect(Math.abs(scrollContainer().scrollHeight - TOTAL * height)).toBeLessThan(height);
+      assert.equal(rows()[0].getBoundingClientRect().height, height);
+      assert.ok(Math.abs(scrollContainer().scrollHeight - TOTAL * height) < height);
       scrollContainer().scrollTop = 4000 * height;
       await panel.update();
-      expect(renderedIndices()).toContain(4000);
-      expect(rows().length).toBeLessThan(200);
+      assert.ok(renderedIndices().includes(4000));
+      assert.ok(rows().length < 200);
     });
 
     it("grows virtual rows with the UI font when the theme's minimum is smaller", async () => {
@@ -1005,11 +1072,11 @@ describe("lib/diagnostics", () => {
       const row = rows()[0];
       const cell = row.querySelector("td");
       const height = row.getBoundingClientRect().height;
-      expect(height).toBeGreaterThanOrEqual(35);
-      expect(getComputedStyle(cell).fontSize).toBe("20px");
-      expect(cell.scrollHeight).toBeLessThanOrEqual(cell.clientHeight);
-      expect(Math.abs(scrollContainer().scrollHeight - TOTAL * height)).toBeLessThan(height);
-      expect(rows().length).toBeLessThan(200);
+      assert.ok(height >= 35);
+      assert.equal(getComputedStyle(cell).fontSize, "20px");
+      assert.ok(cell.scrollHeight <= cell.clientHeight);
+      assert.ok(Math.abs(scrollContainer().scrollHeight - TOTAL * height) < height);
+      assert.ok(rows().length < 200);
     });
 
     it("keeps a render window inside a list that shrinks below its old scroll position", async () => {
@@ -1020,10 +1087,10 @@ describe("lib/diagnostics", () => {
       await panel.update();
       await panel.update();
 
-      expect(panel._window.start).toBeLessThan(panel._window.end);
-      expect(panel._window.end).toBeLessThanOrEqual(messages.length);
-      expect(renderedIndices()).toContain(102);
-      expect(scrollContainer().scrollHeight).toBeLessThan((messages.length + 1) * panel._rowHeight);
+      assert.ok(panel._window.start < panel._window.end);
+      assert.ok(panel._window.end <= messages.length);
+      assert.ok(renderedIndices().includes(102));
+      assert.ok(scrollContainer().scrollHeight < (messages.length + 1) * panel._rowHeight);
     });
 
     it("keeps a fast wheel-sized jump covered until the next render", () => {
@@ -1032,10 +1099,8 @@ describe("lib/diagnostics", () => {
       const bounds = container.getBoundingClientRect();
       const rendered = rows();
 
-      expect(rendered[0].getBoundingClientRect().top).toBeLessThanOrEqual(bounds.top);
-      expect(rendered[rendered.length - 1].getBoundingClientRect().bottom).toBeGreaterThanOrEqual(
-        bounds.bottom,
-      );
+      assert.ok(rendered[0].getBoundingClientRect().top <= bounds.top);
+      assert.ok(rendered[rendered.length - 1].getBoundingClientRect().bottom >= bounds.bottom);
     });
 
     it("keeps every row one line high with long providers and block excerpts", async () => {
@@ -1052,8 +1117,8 @@ describe("lib/diagnostics", () => {
       await panel.update();
 
       const heights = rows().map((row) => row.getBoundingClientRect().height);
-      expect(heights[1]).toBe(heights[0]);
-      expect(heights[0]).toBeLessThan(35);
+      assert.equal(heights[1], heights[0]);
+      assert.ok(heights[0] < 35);
     });
 
     it("renders the rows around wherever it has been scrolled to", async () => {
@@ -1062,9 +1127,9 @@ describe("lib/diagnostics", () => {
       await panel.update();
 
       const indices = renderedIndices();
-      expect(indices[0]).toBeLessThanOrEqual(2000);
-      expect(indices[indices.length - 1]).toBeGreaterThanOrEqual(2000);
-      expect(indices.length).toBeLessThan(200);
+      assert.ok(indices[0] <= 2000);
+      assert.ok(indices[indices.length - 1] >= 2000);
+      assert.ok(indices.length < 200);
     });
 
     it("restores the virtual list scroll position after returning from details", async () => {
@@ -1077,32 +1142,32 @@ describe("lib/diagnostics", () => {
       await panel.update();
 
       const details = panel.element.querySelector(".diagnostics-message-details");
-      expect(details.textContent).toContain("error at 2000");
+      assert.ok(details.textContent.includes("error at 2000"));
       panel.element.querySelector("button.diagnostics-back-to-list").click();
       await panel.update();
 
-      expect(container.closest("table").hidden).toBeFalse();
-      expect(container.scrollTop).toBe(scrollTop);
-      expect(renderedIndices()).toContain(2000);
-      expect(renderedIndices().length).toBeLessThan(200);
+      assert.equal(container.closest("table").hidden, false);
+      assert.equal(container.scrollTop, scrollTop);
+      assert.ok(renderedIndices().includes(2000));
+      assert.ok(renderedIndices().length < 200);
     });
 
-    it("does not re-render for a scroll that does not change the window", () => {
-      const update = spyOn(panel, "update").and.callThrough();
+    it("does not re-render for a scroll that does not change the window", (t) => {
+      const update = t.mock.method(panel, "update");
       panel._onScroll();
 
-      expect(update).not.toHaveBeenCalled();
+      assert.equal(update.mock.callCount(), 0);
     });
 
-    it("reuses the rendered block for small wheel steps", async () => {
+    it("reuses the rendered block for small wheel steps", async (t) => {
       scrollContainer().scrollTop = 100 * panel._rowHeight;
       await panel.update();
-      const update = spyOn(panel, "update").and.callThrough();
+      const update = t.mock.method(panel, "update");
 
       scrollContainer().scrollTop = 104 * panel._rowHeight;
       panel._onScroll();
 
-      expect(update).not.toHaveBeenCalled();
+      assert.equal(update.mock.callCount(), 0);
     });
 
     it("preserves overlapping row nodes and their positions across scroll blocks", async () => {
@@ -1119,42 +1184,40 @@ describe("lib/diagnostics", () => {
       container.scrollTop = 50 * panel._rowHeight;
       await panel.update();
 
-      expect(rowAt(40)).toBe(row);
-      expect(row.querySelector(".diagnostics-excerpt")).toBe(excerpt);
-      expect(excerpt.firstChild).toBe(content);
-      expect(
-        Math.abs(row.getBoundingClientRect().top + container.scrollTop - documentTop),
-      ).toBeLessThan(1);
+      assert.equal(rowAt(40), row);
+      assert.equal(row.querySelector(".diagnostics-excerpt"), excerpt);
+      assert.equal(excerpt.firstChild, content);
+      assert.ok(Math.abs(row.getBoundingClientRect().top + container.scrollTop - documentTop) < 1);
 
       container.scrollTop = 0;
       await panel.update();
 
-      expect(rowAt(40)).toBe(row);
-      expect(excerpt.firstChild).toBe(content);
+      assert.equal(rowAt(40), row);
+      assert.equal(excerpt.firstChild, content);
     });
 
-    it("mounts the wheel frame synchronously and skips the duplicate native notification", () => {
-      const render = spyOn(panel, "render").and.callThrough();
+    it("mounts the wheel frame synchronously and skips the duplicate native notification", (t) => {
+      const render = t.mock.method(panel, "render");
       scrollContainer().scrollTop = 3000 * panel._rowHeight;
       panel._onScroll(true);
-      expect(renderedIndices()).toContain(3000);
+      assert.ok(renderedIndices().includes(3000));
       panel._onScroll();
-      expect(render).toHaveBeenCalledTimes(1);
+      assert.equal(render.mock.callCount(), 1);
     });
 
-    it("re-renders for a scroll that does change the window", () => {
-      const update = spyOn(panel, "update").and.callThrough();
+    it("re-renders for a scroll that does change the window", (t) => {
+      const update = t.mock.method(panel, "update");
       scrollContainer().scrollTop = 2000 * panel._rowHeight;
       panel._onScroll();
 
-      expect(update).toHaveBeenCalled();
+      assert.ok(update.mock.callCount() > 0);
     });
 
     it("scrolls a row far down the list into view without measuring it", () => {
       panel._scrollIndexIntoView(4000);
 
       const expected = 4000 * panel._rowHeight;
-      expect(scrollContainer().scrollTop).toBeGreaterThan(expected - panel._rowHeight * 20);
+      assert.ok(scrollContainer().scrollTop > expected - panel._rowHeight * 20);
     });
 
     // The point of the window is that a render costs what the viewport costs,
@@ -1184,7 +1247,7 @@ describe("lib/diagnostics", () => {
       // Sorting and filtering are still linear in the list, so this is not flat
       // — but a row per message was multiples of this. Generous slack keeps a
       // loaded runner green while still catching a return to rendering all of it.
-      expect(large).toBeLessThan(small * 8 + 100);
+      assert.ok(large < small * 8 + 100);
     });
 
     it("highlights the cursor's row once it is inside the window", async () => {
@@ -1200,8 +1263,8 @@ describe("lib/diagnostics", () => {
       panel._updateCurrentRowHighlight();
 
       const current = panel.element.querySelector(".diagnostics-row.current");
-      expect(current).not.toBeNull();
-      expect(parseInt(current.dataset.visibleIndex, 10)).toBe(2000);
+      assert.notEqual(current, null);
+      assert.equal(parseInt(current.dataset.visibleIndex, 10), 2000);
       editor.destroy();
     });
 
@@ -1213,7 +1276,7 @@ describe("lib/diagnostics", () => {
         panel.setEditor(editor);
         await panel.update();
         await panel.update();
-        expect(panel._currentMessage()).toBe(messages[2000]);
+        assert.equal(panel._currentMessage(), messages[2000]);
 
         for (const row of [4000, 0]) {
           scrollContainer().scrollTop = row * panel._rowHeight;
@@ -1221,19 +1284,20 @@ describe("lib/diagnostics", () => {
           panel._onScroll();
           await panel.update();
 
-          expect(scrollContainer().scrollTop).toBe(scrollTop);
-          expect(renderedIndices()).not.toContain(2000);
-          expect(panel._currentRowIndex).toBe(2000);
-          expect(panel._currentMessage()).toBe(messages[2000]);
-          expect(panel.element.querySelector(".diagnostics-row.current")).toBeNull();
+          assert.equal(scrollContainer().scrollTop, scrollTop);
+          assert.ok(!renderedIndices().includes(2000));
+          assert.equal(panel._currentRowIndex, 2000);
+          assert.equal(panel._currentMessage(), messages[2000]);
+          assert.equal(panel.element.querySelector(".diagnostics-row.current"), null);
         }
 
         scrollContainer().scrollTop = 2000 * panel._rowHeight;
         panel._onScroll();
         await panel.update();
 
-        expect(panel._currentMessage()).toBe(messages[2000]);
-        expect(panel.element.querySelector(".diagnostics-row.current")?.dataset.visibleIndex).toBe(
+        assert.equal(panel._currentMessage(), messages[2000]);
+        assert.equal(
+          panel.element.querySelector(".diagnostics-row.current")?.dataset.visibleIndex,
           "2000",
         );
       } finally {
@@ -1254,16 +1318,17 @@ describe("lib/diagnostics", () => {
         await panel.update();
 
         editor.setCursorBufferPosition([2500, 0]);
-        window.advanceClock(100);
+        await conditionPromise(
+          () => panel._currentMessage() === messages[2500],
+          "throttled cursor update",
+        );
         await panel.update();
 
         const container = scrollContainer();
         const rowTop = 2500 * panel._rowHeight;
-        expect(container.scrollTop).toBeLessThanOrEqual(rowTop);
-        expect(container.scrollTop + container.clientHeight).toBeGreaterThanOrEqual(
-          rowTop + panel._rowHeight,
-        );
-        expect(panel._currentMessage()).toBe(messages[2500]);
+        assert.ok(container.scrollTop <= rowTop);
+        assert.ok(container.scrollTop + container.clientHeight >= rowTop + panel._rowHeight);
+        assert.equal(panel._currentMessage(), messages[2500]);
       } finally {
         editor.destroy();
       }
@@ -1280,12 +1345,12 @@ describe("lib/diagnostics", () => {
         scrollContainer().scrollTop = 4000 * panel._rowHeight;
         panel._onScroll();
         await panel.update();
-        expect(panel.element.querySelector(".diagnostics-row.current")).toBeNull();
+        assert.equal(panel.element.querySelector(".diagnostics-row.current"), null);
 
         panel._moveFocus(1);
         await panel.update();
 
-        expect(panel._focusedMessage).toBe(messages[2001]);
+        assert.equal(panel._focusedMessage, messages[2001]);
       } finally {
         editor.destroy();
       }
@@ -1301,62 +1366,62 @@ describe("lib/diagnostics", () => {
 
     it("renders no rows once it leaves the document", async () => {
       await publish(["error", "warning", "info"]);
-      expect(rowCount()).toBe(3);
+      assert.equal(rowCount(), 3);
 
       panel.element.remove();
       await panel.update();
 
-      expect(rowCount()).toBe(0);
+      assert.ok(rowCount() === 0);
     });
 
     it("renders no rows while an ancestor is hiding it", async () => {
       await publish(["error", "warning"]);
       panel.element.style.display = "none";
       await panel.update();
-      expect(rowCount()).toBe(0);
+      assert.ok(rowCount() === 0);
 
       panel.element.style.display = "";
       await panel.update();
-      expect(rowCount()).toBe(2);
+      assert.equal(rowCount(), 2);
     });
 
-    it("does not sort the list it is not rendering", async () => {
+    it("does not sort the list it is not rendering", async (t) => {
       await publish(["error", "warning"]);
       panel.element.remove();
-      const visible = spyOn(panel, "_visibleMessages").and.callThrough();
+      const visible = t.mock.method(panel, "_visibleMessages");
 
       await panel.update();
 
-      expect(visible).not.toHaveBeenCalled();
+      assert.equal(visible.mock.callCount(), 0);
     });
 
     // The whole point of the guard above: a panel that renders nothing until it
     // is seen has to render as soon as it is. Opened as a real pane item rather
     // than attached by hand, so this covers the path a user takes.
     it("renders as soon as it is opened in the workspace", async () => {
-      jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+      globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
       panel.element.remove();
       await publish(["error", "warning"]);
-      expect(rowCount()).toBe(0);
+      assert.ok(rowCount() === 0);
 
       await panel.toggle();
 
-      expect(panel._isOnScreen()).toBe(true);
-      expect(rowCount()).toBe(2);
+      assert.equal(panel._isOnScreen(), true);
+      assert.equal(rowCount(), 2);
 
       await panel.toggle();
-      expect(panel._isOnScreen()).toBe(false);
+      assert.equal(panel._isOnScreen(), false);
     });
 
     // A dock closes by shrinking a mask over content that keeps its own size,
     // so neither the element nor the ResizeObserver on it notices. Without a
     // subscription to the dock the panel would come back empty.
     it("follows the dock it lives in being closed and reopened", async () => {
-      jasmine.attachToDOM(lumine.views.getView(lumine.workspace));
+      globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
       panel.element.remove();
       await publish(["error"]);
       await panel.toggle();
-      expect(rowCount()).toBe(1);
+      assert.equal(rowCount(), 1);
 
       const dock = lumine.workspace.paneContainerForItem(panel);
       dock.hide();
@@ -1368,16 +1433,16 @@ describe("lib/diagnostics", () => {
 
     // Runs on every cursor move as well, so it is the one that costs while
     // typing rather than the one that costs while linting.
-    it("does not look for the cursor's row", async () => {
+    it("does not look for the cursor's row", async (t) => {
       const editor = await lumine.workspace.open();
       panel.setEditor(editor);
       await publish(["error"]);
       panel.element.remove();
-      const sorted = spyOn(panel, "_getSortedMessages").and.callThrough();
+      const sorted = t.mock.method(panel, "_getSortedMessages");
 
       panel._updateCurrentRowHighlight();
 
-      expect(sorted).not.toHaveBeenCalled();
+      assert.equal(sorted.mock.callCount(), 0);
       editor.destroy();
     });
   });
@@ -1422,54 +1487,60 @@ describe("lib/diagnostics", () => {
       await publishBufferMessage();
 
       const row = panel.element.querySelector(".diagnostics-row");
-      expect(row.querySelector(".diagnostics-file-path").textContent).toBe("untitled");
+      assert.equal(row.querySelector(".diagnostics-file-path").textContent, "untitled");
     });
 
-    it("uses a named buffer in project rows and links to the same file", async () => {
+    it("uses a named buffer in project rows and links to the same file", async (t) => {
       const file = path.resolve("project", "src", "main.js");
       editor.getBuffer().setPath(file);
-      spyOn(lumine.project, "relativizePath").and.returnValue(["project", "src/main.js"]);
+      const returnValue = ["project", "src/main.js"];
+      t.mock.method(lumine.project, "relativizePath", () => returnValue);
       await publishBufferMessage();
       messages[0].relatedInformation = [
         { message: "Origin", location: { file, position: messages[0].location.position } },
       ];
       front.render({ messages });
       await panel.update();
-      expect(panel.element.querySelector(".diagnostics-file-path").title).toBe(file);
-      expect(panel.element.querySelector(".diagnostics-related-location").textContent).toBe(
+      assert.equal(panel.element.querySelector(".diagnostics-file-path").title, file);
+      assert.equal(
+        panel.element.querySelector(".diagnostics-related-location").textContent,
         "main.js:1:7",
       );
     });
 
-    it("copies a buffer-only location using its current path when available", async () => {
-      const copy = spyOn(lumine.clipboard, "write");
+    it("copies a buffer-only location using its current path when available", async (t) => {
+      const copy = t.mock.method(lumine.clipboard, "write", () => {});
       await publishBufferMessage();
       const row = panel.element.querySelector(".diagnostics-row");
       for (const file of [undefined, path.resolve("saved.js")]) {
         if (file) editor.getBuffer().setPath(file);
         await lumine.commands.dispatch(row, "diagnostics:copy-details");
-        const { location } = JSON.parse(copy.calls.mostRecent().args[0]);
-        expect(location.file).toBe(file);
-        expect(location.buffer).toBeUndefined();
-        expect(messages[0].location.file).toBeUndefined();
+        const { location } = JSON.parse(copy.mock.calls.at(-1).arguments[0]);
+        assert.equal(location.file, file);
+        assert.equal(location.buffer, undefined);
+        assert.equal(messages[0].location.file, undefined);
       }
     });
 
-    it("reveals it through the workspace in the editor's shared scroll zone", async () => {
-      const open = spyOn(lumine.workspace, "open").and.callThrough();
-      const requestedScroll = jasmine.createSpy("requested scroll");
+    it("reveals it through the workspace in the editor's shared scroll zone", async (t) => {
+      const open = t.mock.method(lumine.workspace, "open");
+      const requestedScroll = t.mock.fn();
       editor.onDidRequestAutoscroll(requestedScroll);
       lumine.config.set("editor.scrollZone", [25, 75]);
       await publishBufferMessage();
 
       await panel._openMessage(messages[0]);
 
-      expect(open).toHaveBeenCalledWith(editor, { searchAllPanes: true });
-      expect(editor.getCursorBufferPosition()).toEqual([0, 6]);
-      expect(requestedScroll.calls.mostRecent().args[0].options.mode).toEqual([25, 75]);
+      assert.ok(
+        open.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [editor, { searchAllPanes: true }]),
+        ),
+      );
+      assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 6]);
+      assert.deepEqual(requestedScroll.mock.calls.at(-1).arguments[0].options.mode, [25, 75]);
     });
 
-    it("uses the buffer index and abandons a split that closes during navigation", async () => {
+    it("uses the buffer index and abandons a split that closes during navigation", async (t) => {
       await publishBufferMessage();
       const copy = editor.copy();
       const pane = lumine.workspace
@@ -1478,34 +1549,40 @@ describe("lib/diagnostics", () => {
       try {
         const position = editor.getCursorBufferPosition();
         const opening = Promise.withResolvers();
-        const open = spyOn(lumine.workspace, "open").and.returnValue(opening.promise);
-        const scan = spyOn(lumine.workspace, "getTextEditors").and.callThrough();
-        const lookup = spyOn(lumine.workspace, "getTextEditorsForBuffer").and.callThrough();
-        const move = spyOn(copy, "setCursorBufferPosition").and.callThrough();
+        const open = t.mock.method(lumine.workspace, "open", () => opening.promise);
+        const scan = t.mock.method(lumine.workspace, "getTextEditors");
+        const lookup = t.mock.method(lumine.workspace, "getTextEditorsForBuffer");
+        const move = t.mock.method(copy, "setCursorBufferPosition");
         messages[0].location.file = "/old-name.js";
         const pending = panel._openMessage(messages[0]);
-        expect(lookup).toHaveBeenCalledOnceWith(editor.getBuffer());
-        expect(scan).not.toHaveBeenCalled();
-        expect(open).toHaveBeenCalledOnceWith(copy, { searchAllPanes: true });
+        assert.deepEqual(
+          lookup.mock.calls.map((call) => call.arguments),
+          [[editor.getBuffer()]],
+        );
+        assert.equal(scan.mock.callCount(), 0);
+        assert.deepEqual(
+          open.mock.calls.map((call) => call.arguments),
+          [[copy, { searchAllPanes: true }]],
+        );
         copy.destroy();
         opening.resolve(copy);
         await pending;
-        expect(move).not.toHaveBeenCalled();
-        expect(editor.getCursorBufferPosition()).toEqual(position);
+        assert.equal(move.mock.callCount(), 0);
+        assert.deepEqual(editor.getCursorBufferPosition(), position);
       } finally {
         if (!pane.isDestroyed()) pane.destroy();
       }
     });
 
-    it("does nothing when no editor is showing the buffer any more", async () => {
+    it("does nothing when no editor is showing the buffer any more", async (t) => {
       await publishBufferMessage();
       const orphan = { getPath: () => null };
       messages[0].location.buffer = orphan;
-      const open = spyOn(lumine.workspace, "open").and.callThrough();
+      const open = t.mock.method(lumine.workspace, "open");
 
       panel.element.querySelector(".diagnostics-row").click();
 
-      expect(open).not.toHaveBeenCalled();
+      assert.equal(open.mock.callCount(), 0);
     });
   });
 });

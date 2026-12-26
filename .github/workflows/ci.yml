@@ -34,15 +34,9 @@ jobs:
         run: npm run format:check
 
   integration:
-    # Run the Jasmine spec suite inside a real Lumine build. The specs exercise
-    # the editor runtime (the @lumine-code/etch view, the dock a panel opens in,
-    # and the status bar it puts a tile on), so this is the single place they
-    # run in CI.
     name: Lumine integration specs
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      LUMINE_JASMINE_REPORTER: list
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,7 +73,7 @@ jobs:
       - name: Rebuild native modules for Electron
         working-directory: lumine
         run: npm run build
-      - name: Run the Jasmine spec suite
+      - name: Run node:test in the editor
         working-directory: lumine
         timeout-minutes: 20
-        run: xvfb-run --auto-servernum npm start -- --test ../diagnostics/spec
+        run: xvfb-run --auto-servernum node script/test-renderer.js ../diagnostics/test/integration

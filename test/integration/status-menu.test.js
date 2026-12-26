@@ -1,10 +1,11 @@
-const { fakeHub } = require("./fake-hub");
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { fakeHub } = require("../../spec/fake-hub");
 
 describe("Diagnostics status action menu", () => {
   let tile, editor, cursorEditor, main, hub, messages;
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("status-bar");
     main = (await lumine.packages.activatePackage("diagnostics")).mainModule;
     editor = await lumine.workspace.open();
@@ -20,38 +21,41 @@ describe("Diagnostics status action menu", () => {
   });
   it("shows all actions and reflects the current view mode", async () => {
     const menu = () => lumine.contextMenu.templateForElement(tile);
-    expect(
+    assert.deepEqual(
       menu()
         .filter((item) => item.command)
         .map((item) => item.command),
-    ).toEqual([
-      "diagnostics:toggle",
-      "diagnostics:toggle-focus",
-      "diagnostics:next",
-      "diagnostics:previous",
-      "diagnostics:file-mode",
-      "diagnostics:project-mode",
-      "diagnostics:clear",
-    ]);
-    expect(menu().find((item) => item.command === "diagnostics:file-mode").checked).toBe(true);
+      [
+        "diagnostics:toggle",
+        "diagnostics:toggle-focus",
+        "diagnostics:next",
+        "diagnostics:previous",
+        "diagnostics:file-mode",
+        "diagnostics:project-mode",
+        "diagnostics:clear",
+      ],
+    );
+    assert.equal(menu().find((item) => item.command === "diagnostics:file-mode").checked, true);
     await lumine.commands.dispatch(tile, "diagnostics:project-mode");
-    expect(menu().find((item) => item.command === "diagnostics:file-mode").checked).toBe(false);
-    expect(menu().find((item) => item.command === "diagnostics:project-mode").checked).toBe(true);
+    assert.equal(menu().find((item) => item.command === "diagnostics:file-mode").checked, false);
+    assert.equal(menu().find((item) => item.command === "diagnostics:project-mode").checked, true);
   });
   it("appends only the focus shortcut to its existing status text and follows keymap overrides", () => {
     const [tooltip] = lumine.tooltips.findTooltips(tile);
     const content = () => tooltip.getTooltipElement().querySelector(".tooltip-inner");
     tooltip.show();
-    expect(content().querySelectorAll(".keystroke").length).toBe(1);
-    expect(content().querySelector(".keystroke").textContent).toBe(
+    assert.equal(content().querySelectorAll(".keystroke").length, 1);
+    assert.equal(
+      content().querySelector(".keystroke").textContent,
       process.platform === "darwin" ? "⌥L" : "Alt+L",
     );
-    expect(content().textContent).toBe(
+    assert.equal(
+      content().textContent,
       "File diagnostics: no messages. Click to toggle the panel. " +
         (process.platform === "darwin" ? "⌥L" : "Alt+L"),
     );
-    expect(content().textContent).not.toContain("Toggle Diagnostics focus");
-    expect(content().querySelector(".tooltip-composite")).toBeNull();
+    assert.ok(!content().textContent.includes("Toggle Diagnostics focus"));
+    assert.equal(content().querySelector(".tooltip-composite"), null);
     tooltip.hide();
     const keys = lumine.keymaps.add("diagnostics-status-tooltip-spec", {
       "lumine-workspace": {
@@ -62,11 +66,13 @@ describe("Diagnostics status action menu", () => {
     });
     try {
       tooltip.show();
-      expect(content().querySelectorAll(".keystroke").length).toBe(1);
-      expect(content().querySelector(".keystroke").textContent).toBe(
+      assert.equal(content().querySelectorAll(".keystroke").length, 1);
+      assert.equal(
+        content().querySelector(".keystroke").textContent,
         process.platform === "darwin" ? "⌃⌥J" : "Ctrl+Alt+J",
       );
-      expect(tile.getAttribute("aria-label")).toBe(
+      assert.equal(
+        tile.getAttribute("aria-label"),
         "File diagnostics: no messages. Click to toggle the panel.",
       );
     } finally {
@@ -77,13 +83,13 @@ describe("Diagnostics status action menu", () => {
   it("gives application-menu aliases the same exclusive mode state", async () => {
     const state = (command) =>
       lumine.commands.getCommandState(command, { target: editor.getElement() });
-    expect(state("diagnostics:toggle")).toBeNull();
-    expect(state("diagnostics:toggle-focus")).toBeNull();
-    expect(state("diagnostics:file-mode")).toEqual({ type: "radio", checked: true });
-    expect(state("diagnostics:project-mode")).toEqual({ type: "radio", checked: false });
+    assert.equal(state("diagnostics:toggle"), null);
+    assert.equal(state("diagnostics:toggle-focus"), null);
+    assert.deepEqual(state("diagnostics:file-mode"), { type: "radio", checked: true });
+    assert.deepEqual(state("diagnostics:project-mode"), { type: "radio", checked: false });
     await lumine.commands.dispatch(editor.getElement(), "diagnostics:project-mode");
-    expect(state("diagnostics:file-mode")).toEqual({ type: "radio", checked: false });
-    expect(state("diagnostics:project-mode")).toEqual({ type: "radio", checked: true });
+    assert.deepEqual(state("diagnostics:file-mode"), { type: "radio", checked: false });
+    assert.deepEqual(state("diagnostics:project-mode"), { type: "radio", checked: true });
   });
   it("shows Alt-L only for focusing and navigation shortcuts only while an editor has focus", () => {
     const keys = lumine.keymaps.add("diagnostics-status-editor-shortcuts-spec", {
@@ -96,28 +102,34 @@ describe("Diagnostics status action menu", () => {
       const menu = () => lumine.contextMenu.templateForElement(tile);
       const items = menu();
       const label = process.platform === "darwin" ? "⌥L" : "Alt+L";
-      expect(
+      assert.equal(
         items.find((item) => item.command === "diagnostics:toggle").keyBindingLabel,
-      ).toBeUndefined();
-      expect(
+        undefined,
+      );
+      assert.equal(
         items.find((item) => item.command === "diagnostics:toggle-focus").keyBindingLabel,
-      ).toBe(label);
-      expect(items.find((item) => item.command === "diagnostics:next").keyBindingLabel).toBe(
+        label,
+      );
+      assert.equal(
+        items.find((item) => item.command === "diagnostics:next").keyBindingLabel,
         process.platform === "darwin" ? "⌥'" : "Alt+'",
       );
-      expect(items.find((item) => item.command === "diagnostics:previous").keyBindingLabel).toBe(
+      assert.equal(
+        items.find((item) => item.command === "diagnostics:previous").keyBindingLabel,
         process.platform === "darwin" ? "⌥;" : "Alt+;",
       );
       const popup = lumine.contextMenu.show(tile, items);
       try {
-        expect(
+        assert.equal(
           popup.rootList.items.find((item) => item.template.command === "diagnostics:toggle-focus")
             .keystrokeElement.textContent,
-        ).toBe(label);
-        expect(
+          label,
+        );
+        assert.equal(
           popup.rootList.items.find((item) => item.template.command === "diagnostics:toggle")
             .keystrokeElement.textContent,
-        ).toBe("");
+          "",
+        );
       } finally {
         popup.close();
       }
@@ -126,16 +138,18 @@ describe("Diagnostics status action menu", () => {
         .getActivePackage("diagnostics")
         .mainModule.provideLinterUI()
         .didChangeActiveItem();
-      expect(menu().find((item) => item.command === "diagnostics:next").keyBindingLabel).toBe(
+      assert.equal(
+        menu().find((item) => item.command === "diagnostics:next").keyBindingLabel,
         process.platform === "darwin" ? "⌥'" : "Alt+'",
       );
       const button = document.createElement("button");
       lumine.workspace.getElement().appendChild(button);
       try {
         button.focus();
-        expect(
+        assert.equal(
           menu().find((item) => item.command === "diagnostics:next").keyBindingLabel,
-        ).toBeUndefined();
+          undefined,
+        );
       } finally {
         button.remove();
       }
@@ -143,52 +157,55 @@ describe("Diagnostics status action menu", () => {
       keys.dispose();
     }
   });
-  it("dispatches popular gestures through menu commands without right-button effects", () => {
-    const dispatch = spyOn(lumine.commands, "dispatch");
+  it("dispatches popular gestures through menu commands without right-button effects", (testContext) => {
+    const dispatch = testContext.mock.method(lumine.commands, "dispatch", () => {});
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 2, bubbles: true }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 2, ctrlKey: true, bubbles: true }));
     lumine.contextMenu.templateForElement(tile);
-    expect(dispatch).not.toHaveBeenCalled();
+    assert.equal(dispatch.mock.callCount(), 0);
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 1 }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, metaKey: true }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, shiftKey: true }));
-    expect(dispatch.calls.allArgs()).toEqual([
-      [tile, "diagnostics:toggle"],
-      [tile, "diagnostics:project-mode"],
-      [tile, "diagnostics:next"],
-      [tile, "diagnostics:previous"],
-    ]);
+    assert.deepEqual(
+      dispatch.mock.calls.map((call) => call.arguments),
+      [
+        [tile, "diagnostics:toggle"],
+        [tile, "diagnostics:project-mode"],
+        [tile, "diagnostics:next"],
+        [tile, "diagnostics:previous"],
+      ],
+    );
   });
-  it("disposes menus and retained mouse listeners", async () => {
+  it("disposes menus and retained mouse listeners", async (testContext) => {
     await lumine.packages.deactivatePackage("diagnostics");
-    const dispatch = spyOn(lumine.commands, "dispatch");
+    const dispatch = testContext.mock.method(lumine.commands, "dispatch", () => {});
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
-    expect(dispatch).not.toHaveBeenCalled();
-    expect(lumine.contextMenu.templateForElement(tile)).toEqual([]);
+    assert.equal(dispatch.mock.callCount(), 0);
+    assert.deepEqual(lumine.contextMenu.templateForElement(tile), []);
   });
 
-  it("dispatches its own actions through the connected backend and disables them on detach", async () => {
-    const next = spyOn(hub, "nextMessage");
-    const previous = spyOn(hub, "previousMessage");
-    const clear = spyOn(hub, "clearMessages");
+  it("dispatches its own actions through the connected backend and disables them on detach", async (testContext) => {
+    const next = testContext.mock.method(hub, "nextMessage", () => {});
+    const previous = testContext.mock.method(hub, "previousMessage", () => {});
+    const clear = testContext.mock.method(hub, "clearMessages", () => {});
     const commands = ["diagnostics:next", "diagnostics:previous", "diagnostics:clear"];
     for (const command of commands) {
-      expect(lumine.commands.canDispatch(tile, command)).toBe(false);
+      assert.equal(lumine.commands.canDispatch(tile, command), false);
     }
     messages = [{ severity: "warning", excerpt: "warning" }];
     main.provideLinterUI().render({ messages });
     for (const command of commands) {
-      expect(lumine.commands.canDispatch(tile, command)).toBe(true);
+      assert.equal(lumine.commands.canDispatch(tile, command), true);
       await lumine.commands.dispatch(tile, command);
     }
-    expect(next).toHaveBeenCalledTimes(1);
-    expect(previous).toHaveBeenCalledTimes(1);
-    expect(clear).toHaveBeenCalledTimes(1);
+    assert.equal(next.mock.callCount(), 1);
+    assert.equal(previous.mock.callCount(), 1);
+    assert.equal(clear.mock.callCount(), 1);
 
     main.provideLinterUI().dispose();
     for (const command of commands) {
-      expect(lumine.commands.canDispatch(tile, command)).toBe(false);
+      assert.equal(lumine.commands.canDispatch(tile, command), false);
     }
   });
 
@@ -196,13 +213,13 @@ describe("Diagnostics status action menu", () => {
     const provider = main.provideLinterUI();
     await provider.showProjectView();
     const panel = main.deserializePanel();
-    expect(panel.getTitle()).toBe("Diagnostics");
-    expect(panel.pkg.viewMode).toBe("project");
-    expect(lumine.workspace.paneForItem(panel)).toBeTruthy();
-    expect(lumine.workspace.getBottomDock().isVisible()).toBe(true);
+    assert.equal(panel.getTitle(), "Diagnostics");
+    assert.equal(panel.pkg.viewMode, "project");
+    assert.ok(lumine.workspace.paneForItem(panel));
+    assert.equal(lumine.workspace.getBottomDock().isVisible(), true);
 
     await provider.showProjectView();
-    expect(main.deserializePanel()).toBe(panel);
-    expect(lumine.workspace.getBottomDock().isVisible()).toBe(true);
+    assert.equal(main.deserializePanel(), panel);
+    assert.equal(lumine.workspace.getBottomDock().isVisible(), true);
   });
 });

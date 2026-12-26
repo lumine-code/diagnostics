@@ -1,5 +1,7 @@
+const { describe, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Disposable } = require("lumine");
-const { fakeHub } = require("./fake-hub");
+const { fakeHub } = require("../../spec/fake-hub");
 
 describe("Clearing omitted diagnostics through linter.ui", () => {
   let subscription, popup;
@@ -11,9 +13,8 @@ describe("Clearing omitted diagnostics through linter.ui", () => {
   });
 
   it("keeps the clear command, open menu and panel in sync with omission-only reports", async () => {
-    jasmine.useRealClock();
     const workspace = lumine.workspace.getElement();
-    jasmine.attachToDOM(workspace);
+    globalThis.attachToDOM(workspace);
     await lumine.packages.activatePackage("status-bar");
     await lumine.packages.activatePackage("diagnostics");
     const editor = await lumine.workspace.open();
@@ -50,9 +51,9 @@ describe("Clearing omitted diagnostics through linter.ui", () => {
     const clearButton = () => panel.element.querySelector(".diagnostics-clear");
     const notice = () => panel.element.querySelector(".diagnostics-omitted");
     const expectAvailability = (enabled) => {
-      expect(lumine.commands.canDispatch(target, "diagnostics:clear")).toBe(enabled);
-      expect(menuItem.element.hasAttribute("aria-disabled")).toBe(!enabled);
-      expect(clearButton().disabled).toBe(!enabled);
+      assert.equal(lumine.commands.canDispatch(target, "diagnostics:clear"), enabled);
+      assert.equal(menuItem.element.hasAttribute("aria-disabled"), !enabled);
+      assert.equal(clearButton().disabled, !enabled);
     };
     const repaint = async () => {
       await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -64,7 +65,7 @@ describe("Clearing omitted diagnostics through linter.ui", () => {
     // The clear action applies to the whole project, even in active-file mode.
     publish(7, 0);
     await repaint();
-    expect(notice()).toBeNull();
+    assert.equal(notice(), null);
     expectAvailability(true);
 
     // The provider can also remove its last omission without publishing rows.
@@ -74,12 +75,12 @@ describe("Clearing omitted diagnostics through linter.ui", () => {
 
     publish(7, 7);
     await repaint();
-    expect(notice().textContent).toBe("7 diagnostics omitted by report limits");
+    assert.equal(notice().textContent, "7 diagnostics omitted by report limits");
     expectAvailability(true);
     await lumine.commands.dispatch(target, "diagnostics:clear");
     await repaint();
-    expect(hub.getOmittedCount()).toBe(0);
-    expect(notice()).toBeNull();
+    assert.ok(hub.getOmittedCount() === 0);
+    assert.equal(notice(), null);
     expectAvailability(false);
   });
 });

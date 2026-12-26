@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("diagnostics startup restoration", () => {
   let pack;
 
@@ -13,17 +15,17 @@ describe("diagnostics startup restoration", () => {
       await lumine.packages.unloadPackage("diagnostics", { serialize: false });
   });
 
-  it("destroys a restored panel when startup stops before activation", async () => {
+  it("destroys a restored panel when startup stops before activation", async (t) => {
     const panel = pack.mainModule.deserializePanel();
-    spyOn(panel, "destroy").and.callThrough();
+    t.mock.method(panel, "destroy");
     await pack.deactivate();
-    expect(panel.destroy).toHaveBeenCalledTimes(1);
+    assert.equal(panel.destroy.mock.callCount(), 1);
   });
 
   it("keeps the restored panel when activation follows", async () => {
     const panel = pack.mainModule.deserializePanel();
     await lumine.packages.activatePackage("diagnostics");
-    expect(pack.mainModule.deserializePanel()).toBe(panel);
+    assert.equal(pack.mainModule.deserializePanel(), panel);
     await pack.deactivate();
   });
 });

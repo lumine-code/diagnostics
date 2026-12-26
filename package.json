@@ -6,7 +6,8 @@
     "keymaps",
     "lib",
     "menus",
-    "spec",
+    "test/integration",
+    "spec/fake-hub.js",
     "styles",
     "THIRD_PARTY_NOTICES"
   ],
@@ -62,7 +63,7 @@
     "prettier": "^3.10.2"
   },
   "scripts": {
-    "test": "lumine --test spec",
+    "test": "lumine --test test/integration",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

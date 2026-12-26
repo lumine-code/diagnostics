@@ -1,5 +1,7 @@
-const main = require("../lib/main");
-const { fakeHub, normalize } = require("./fake-hub");
+const { describe, afterEach, it, beforeEach } = require("node:test");
+const assert = require("node:assert/strict");
+const main = require("../../lib/main");
+const { fakeHub, normalize } = require("../../spec/fake-hub");
 
 // The workspace deserializes its docks during window startup, before initial
 // packages activate — and a deserializer does not trigger activation then,
@@ -16,26 +18,27 @@ describe("restoring the panel at window startup", () => {
 
     const panel = main.deserializePanel();
 
-    expect(panel).toBeTruthy();
-    expect(panel.getURI()).toBe(main.PANEL_URI);
+    assert.ok(panel);
+    assert.equal(panel.getURI(), main.PANEL_URI);
   });
 
-  it("shows loading before the hub attaches and an empty result once ready", async () => {
-    spyOn(lumine.packages, "hasLoadedInitialPackages").and.returnValue(true);
-    spyOn(lumine.packages, "hasActivatedInitialPackages").and.returnValue(false);
+  it("shows loading before the hub attaches and an empty result once ready", async (t) => {
+    t.mock.method(lumine.packages, "hasLoadedInitialPackages", () => true);
+    t.mock.method(lumine.packages, "hasActivatedInitialPackages", () => false);
     main.initialize();
     const panel = main.deserializePanel();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     lumine.workspace.showDockItem(panel);
 
-    expect(panel.element.querySelector(".dock-loading")?.textContent).toBe("Loading diagnostics…");
-    expect(panel.element.querySelector(".panel-empty-state")).toBeNull();
+    assert.equal(panel.element.querySelector(".dock-loading")?.textContent, "Loading diagnostics…");
+    assert.equal(panel.element.querySelector(".panel-empty-state"), null);
 
     const ui = main.provideLinterUI();
     ui.attach(fakeHub({ messages: () => [] }));
     await panel.update();
-    expect(panel.element.querySelector(".dock-loading")).toBeNull();
-    expect(panel.element.querySelector(".panel-empty-state")?.textContent).toBe(
+    assert.equal(panel.element.querySelector(".dock-loading"), null);
+    assert.equal(
+      panel.element.querySelector(".panel-empty-state")?.textContent,
       "No diagnostics in the active file",
     );
   });
@@ -48,13 +51,13 @@ describe("restoring the panel at window startup", () => {
 
     // A fresh front end here would leave the restored tab talking to an object
     // nothing else renders through.
-    expect(main.deserializePanel()).toBe(restored);
+    assert.equal(main.deserializePanel(), restored);
   });
 
   it("still builds one when activation comes first, as it does on a fresh install", () => {
     main.activate();
 
-    expect(main.deserializePanel()).toBeTruthy();
+    assert.ok(main.deserializePanel());
   });
 });
 
@@ -97,7 +100,7 @@ describe("opening the panel after selecting an editor", () => {
 
   const openPanel = async () => {
     panel = main.deserializePanel();
-    jasmine.attachToDOM(panel.element);
+    globalThis.attachToDOM(panel.element);
     await panel.update();
   };
 
@@ -106,18 +109,21 @@ describe("opening the panel after selecting an editor", () => {
 
     await openPanel();
 
-    expect(currentMessage()).toBe(messages[1]);
+    assert.equal(currentMessage(), messages[1]);
   });
 
-  it("follows cursor movement without switching editors", async () => {
+  it("follows cursor movement without switching editors", async (t) => {
     await openPanel();
-    const highlight = spyOn(panel, "_updateCurrentRowHighlight").and.callThrough();
+    const highlight = t.mock.method(panel, "_updateCurrentRowHighlight");
 
     editor.setCursorBufferPosition([1, 0]);
-    window.advanceClock(100);
+    await conditionPromise(
+      () => currentMessage() === messages[1],
+      "the cursor row to be highlighted",
+    );
 
-    expect(highlight).toHaveBeenCalled();
-    expect(currentMessage()).toBe(messages[1]);
+    assert.ok(highlight.mock.callCount() > 0);
+    assert.equal(currentMessage(), messages[1]);
   });
 
   it("resumes highlighting when a closed panel is created again", async () => {
@@ -128,6 +134,6 @@ describe("opening the panel after selecting an editor", () => {
 
     await openPanel();
 
-    expect(currentMessage()).toBe(messages[1]);
+    assert.equal(currentMessage(), messages[1]);
   });
 });
