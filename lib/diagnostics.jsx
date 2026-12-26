@@ -16,6 +16,7 @@ const EXTERNAL_URL_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const INLINE_DESCRIPTION_LIMIT = 48;
 
 const externalUrl = (value) => {
+  if (!value) return null;
   try {
     const url = new URL(value);
     return EXTERNAL_URL_PROTOCOLS.has(url.protocol) ? url.href : null;
@@ -206,7 +207,20 @@ class Diagnostics {
    * Uses data attributes to find message position instead of closures.
    */
   _onRowClick(event) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || this.destroyed) return;
+    // Etch can leave a retired row or detail view in the document until
+    // the next patch. Links and buttons obey the same ownership as the row.
+    const details = event.target.closest(".diagnostics-message-details");
+    const message = details ? this._detailsMessage : this._messageForRow(event.target);
+    if (!message) return;
+    if (details) {
+      if (
+        !this.element.contains(details) ||
+        !this.isSeverityVisible(message.severity) ||
+        !this._getMessages().includes(message)
+      )
+        return;
+    } else if (this._detailsMessage) return;
     const location = event.target.closest(".diagnostics-log-ref, .diagnostics-related-location");
     if (location) {
       event.stopPropagation();
@@ -238,9 +252,7 @@ class Diagnostics {
       return;
     }
 
-    if (this._detailsMessage) return;
-    const message = this._messageForRow(event.target);
-    if (!message) return;
+    if (details) return;
 
     if (event.altKey) {
       event.preventDefault();
@@ -449,17 +461,17 @@ class Diagnostics {
   /**
    * Abbreviates a file path relative to the project root.
    */
-  _abbreviatePath(filePath) {
+  _abbreviatePath(filePath, roots) {
     if (!filePath) return "";
-    const projectPaths = lumine.project.getPaths();
-    const multiProject = projectPaths.length > 1;
-    for (const projectPath of projectPaths) {
-      if (filePath.startsWith(projectPath)) {
-        const relative = filePath.substring(projectPath.length + 1).replace(/\\/g, "/");
-        return multiProject ? path.basename(projectPath) + "/" + relative : relative;
-      }
+    const normalized = filePath.replaceAll("\\", "/");
+    // Keep project order for nested roots and compare complete components,
+    // so "app" cannot claim files in "app2".
+    let match;
+    for (let end = normalized.indexOf("/"); end >= 0; end = normalized.indexOf("/", end + 1)) {
+      const root = roots.get(normalized.slice(0, end + 1));
+      if (root && (!match || root.index < match.index)) match = root;
     }
-    return path.basename(filePath);
+    return match ? match.label + normalized.slice(match.length) : path.basename(filePath);
   }
 
   async _openMessageDetails(message) {
@@ -807,6 +819,17 @@ class Diagnostics {
     const { start, end } = details ? { start: 0, end: 0 } : this._visibleWindow(visible.length);
     this._window = { start, end };
 
+    const roots = new Map();
+    if (isProject && end > start) {
+      const paths = lumine.project.getPaths();
+      for (let index = paths.length - 1; index >= 0; index--) {
+        const pathName = paths[index];
+        const prefix = pathName.replaceAll("\\", "/").replace(/\/?$/, "/");
+        const label = paths.length > 1 ? path.basename(pathName) + "/" : "";
+        roots.set(prefix, { index, label, length: prefix.length });
+      }
+    }
+
     for (let visibleIndex = start; visibleIndex < end; visibleIndex++) {
       const message = visible[visibleIndex];
 
@@ -822,7 +845,7 @@ class Diagnostics {
       if (isProject) {
         // Project mode: show abbreviated file path + line:col
         const subject = messageSubject(message);
-        const abbrev = this._abbreviatePath(subject);
+        const abbrev = this._abbreviatePath(subject, roots);
         positionContent.push(
           <span class="diagnostics-file-path" title={subject}>
             {abbrev}

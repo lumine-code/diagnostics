@@ -68,6 +68,51 @@ describe("lib/diagnostics", () => {
     assert.deepEqual(panel.getAllowedLocations(), ["bottom"]);
   });
 
+  it("reads project roots once per render and respects directory boundaries", async (t) => {
+    const root = path.resolve("app");
+    const sibling = path.resolve("app2");
+    const paths = t.mock.method(lumine.project, "getPaths", () => [root, sibling]);
+    front.setViewMode("project");
+    messages = normalize(
+      Array.from({ length: 50 }, (_, row) => {
+        const finding = message("warning", row);
+        finding.location.file = path.join(sibling, "lib", "other.js");
+        return finding;
+      }),
+    );
+    front.render({ messages });
+    await panel.update();
+    assert.equal(
+      panel.element.querySelector(".diagnostics-file-path").textContent,
+      "app2/lib/other.js",
+    );
+    paths.mock.resetCalls();
+    panel.render();
+    assert.equal(paths.mock.callCount(), 1);
+  });
+
+  it("ignores documentation and log links from a row withdrawn before the next patch", async (t) => {
+    const open = t.mock.method(lumine.workspace, "open", async () => {});
+    const external = t.mock.method(lumine.shell, "openExternal", async () => {});
+    messages = normalize([
+      {
+        ...message("warning"),
+        url: "https://example.test/docs",
+        reference: { file: path.resolve("output.log"), position: [2, 1] },
+      },
+    ]);
+    front.render({ messages });
+    await panel.update();
+    const help = panel.element.querySelector(".diagnostics-more-info");
+    const log = panel.element.querySelector(".diagnostics-log-ref");
+    messages = [];
+    front.render({ messages });
+    help.click();
+    log.click();
+    assert.equal(open.mock.callCount(), 0);
+    assert.equal(external.mock.callCount(), 0);
+  });
+
   describe("the empty body", () => {
     const emptyMessage = () =>
       panel.element.querySelector(".panel-empty-state .background-message li")?.textContent;
