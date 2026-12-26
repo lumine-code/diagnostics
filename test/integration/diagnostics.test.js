@@ -245,7 +245,7 @@ describe("lib/diagnostics", () => {
       await publish(["error", "warning"]);
       panel._setFocusedMessage(messages[0]);
       await panel.update();
-      const scrollport = panel.refs.scrollport;
+      const scrollport = panel._scrollContainer();
       const position = [scrollport.scrollTop, scrollport.scrollLeft];
       const reveal = t.mock.method(lumine.scrollbars, "reveal", () => {});
       const navigate = t.mock.method(front, "revealMessage", () => {});
@@ -1158,7 +1158,7 @@ describe("lib/diagnostics", () => {
     });
 
     it("does not re-render for a scroll that does not change the window", (t) => {
-      const update = t.mock.method(panel, "update");
+      const update = t.mock.method(panel.refs.rows, "update");
       panel._onScroll();
 
       assert.equal(update.mock.callCount(), 0);
@@ -1167,7 +1167,7 @@ describe("lib/diagnostics", () => {
     it("reuses the rendered block for small wheel steps", async (t) => {
       scrollContainer().scrollTop = 100 * panel._rowHeight;
       await panel.update();
-      const update = t.mock.method(panel, "update");
+      const update = t.mock.method(panel.refs.rows, "update");
 
       scrollContainer().scrollTop = 104 * panel._rowHeight;
       panel._onScroll();
@@ -1179,17 +1179,17 @@ describe("lib/diagnostics", () => {
       const container = scrollContainer();
       const rowAt = (index) =>
         container.querySelector(`.diagnostics-row[data-visible-index="${index}"]`);
-      const row = rowAt(40);
+      const index = panel._window.end - 2;
+      const row = rowAt(index);
       const excerpt = row.querySelector(".diagnostics-excerpt");
       const content = excerpt.firstChild;
       const documentTop = row.getBoundingClientRect().top + container.scrollTop;
 
-      // Crossing this boundary adds a leading spacer and removes the first ten
-      // rows. The rows both windows contain must keep their painted contents.
-      container.scrollTop = 50 * panel._rowHeight;
+      // Cross the lower edge and keep the overlapping rows in place.
+      container.scrollTop = index * panel._rowHeight;
       await panel.update();
 
-      assert.equal(rowAt(40), row);
+      assert.equal(rowAt(index), row);
       assert.equal(row.querySelector(".diagnostics-excerpt"), excerpt);
       assert.equal(excerpt.firstChild, content);
       assert.ok(Math.abs(row.getBoundingClientRect().top + container.scrollTop - documentTop) < 1);
@@ -1197,21 +1197,26 @@ describe("lib/diagnostics", () => {
       container.scrollTop = 0;
       await panel.update();
 
-      assert.equal(rowAt(40), row);
+      assert.equal(rowAt(index), row);
       assert.equal(excerpt.firstChild, content);
     });
 
     it("mounts the wheel frame synchronously and skips the duplicate native notification", (t) => {
-      const render = t.mock.method(panel, "render");
+      const render = t.mock.method(panel.refs.rows, "render");
+      const panelRender = t.mock.method(panel, "render");
       scrollContainer().scrollTop = 3000 * panel._rowHeight;
-      panel._onScroll(true);
+      panel._onScroll();
       assert.ok(renderedIndices().includes(3000));
+      assert.ok(
+        rows().length <= 2 * Math.ceil(scrollContainer().clientHeight / panel._rowHeight) + 2,
+      );
+      assert.equal(panelRender.mock.callCount(), 0);
       panel._onScroll();
       assert.equal(render.mock.callCount(), 1);
     });
 
     it("re-renders for a scroll that does change the window", (t) => {
-      const update = t.mock.method(panel, "update");
+      const update = t.mock.method(panel.refs.rows, "update");
       scrollContainer().scrollTop = 2000 * panel._rowHeight;
       panel._onScroll();
 

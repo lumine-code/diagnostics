@@ -25,6 +25,27 @@ const externalUrl = (value) => {
   }
 };
 
+// An independent Etch boundary lets scrolling patch just the table body.
+class DiagnosticRows {
+  constructor(props) {
+    this.props = props;
+    etch.initialize(this);
+  }
+
+  update(props) {
+    this.props = props;
+    etch.updateSync(this);
+  }
+
+  render() {
+    return (
+      <tbody attributes={{ "data-scrollbar": "auto" }} on={{ click: this.props.onClick }}>
+        {this.props.rows}
+      </tbody>
+    );
+  }
+}
+
 class Diagnostics {
   constructor(pkg) {
     this.pkg = pkg;
@@ -101,7 +122,7 @@ class Diagnostics {
       this._disposables.add(
         lumine.scrollbars.createPageScroller(scrollContainer, {
           wheel: { getLineHeight: () => this._rowHeight || 16 },
-          onScroll: () => this._onScroll(true),
+          onScroll: this._onScroll,
         }),
       );
       scrollContainer.addEventListener("scroll", this._onScroll, { passive: true });
@@ -449,7 +470,7 @@ class Diagnostics {
 
   _messageForRow(target) {
     const row = target?.closest?.(".diagnostics-row");
-    if (this.destroyed || !row || row.parentElement !== this.refs.scrollport) return null;
+    if (this.destroyed || !row || row.parentElement !== this._scrollContainer()) return null;
     // A publish can replace an item before the pending Etch patch retires its row.
     const message = row.diagnosticMessage;
     if (!message || !this.isSeverityVisible(message.severity)) return null;
@@ -617,12 +638,12 @@ class Diagnostics {
     return this.emitter.on("did-destroy", callback);
   }
 
-  update({ synchronous = false } = {}) {
+  update() {
     // Etch does not own .current. Clear the DOM class before patching, but keep
     // its logical index so restoring the highlight does not also reset scroll.
     const currentRow = this.element?.querySelector(".diagnostics-row.current");
     if (currentRow) currentRow.classList.remove("current");
-    const rendered = synchronous ? etch.updateSync(this) : etch.update(this);
+    const rendered = etch.update(this);
     return Promise.resolve(rendered).then(() => {
       if (this.destroyed || this._detailsMessage) return;
       const list = this._scrollContainer();
@@ -813,11 +834,60 @@ class Diagnostics {
       </tr>
     );
 
+    const range = details ? { start: 0, end: 0 } : this._visibleWindow(visible.length);
+    const rows = this._renderRows(visible, range);
+
+    return (
+      // tabIndex -1, not 0. Every other focusable panel in the fleet uses -1:
+      // the panel is reached with alt-l or a click, not by tabbing through the
+      // window, and 0 puts it in the document's tab order between the editor
+      // and whatever comes next.
+      <div
+        class={`diagnostics data-table-container${details ? "" : " tab-content-separated"}`}
+        tabIndex="-1"
+        attributes={{ "aria-busy": String(loading) }}
+      >
+        {omittedCount && !details ? (
+          <div class="diagnostics-omitted">
+            {omittedCount.toLocaleString()} {omittedCount === 1 ? "diagnostic" : "diagnostics"}{" "}
+            omitted by report limits
+          </div>
+        ) : null}
+        <table
+          class={`diagnostics-table data-table${empty ? " is-empty" : ""}`}
+          hidden={loading || Boolean(details)}
+        >
+          <thead>{head}</thead>
+          <DiagnosticRows ref="rows" rows={rows} onClick={this._onRowClick} />
+        </table>
+        {loading ? (
+          <div class="dock-loading" attributes={{ role: "status" }}>
+            <span class="dock-loading-icon" attributes={{ "aria-hidden": "true" }}>
+              <span class="icon icon-alert" />
+            </span>
+            <span>Loading diagnostics…</span>
+          </div>
+        ) : null}
+        {onScreen && details ? this._renderMessageDetails(details) : null}
+        {empty && !details ? (
+          <div class="panel-empty-state">
+            <background-tips>
+              <ul class="centered background-message">
+                <li>{emptyMessage}</li>
+              </ul>
+            </background-tips>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  _renderRows(visible, { start, end }, reuse = false) {
+    const isProject = this.pkg.viewMode === "project";
+    const previous = reuse ? this._renderedRows : null;
+    this._renderedRows = new Map();
     const data = [];
-    // Sorting and filtering are only worth their O(n log n) when a row can come
-    // of them; an off-screen panel renders an empty tbody.
-    const { start, end } = details ? { start: 0, end: 0 } : this._visibleWindow(visible.length);
-    this._window = { start, end };
+    this._window = { start, end, rowHeight: this._rowHeight };
 
     const roots = new Map();
     if (isProject && end > start) {
@@ -832,6 +902,12 @@ class Diagnostics {
 
     for (let visibleIndex = start; visibleIndex < end; visibleIndex++) {
       const message = visible[visibleIndex];
+      const retained = previous?.get(visibleIndex);
+      if (retained?.props.diagnosticMessage === message) {
+        this._renderedRows.set(visibleIndex, retained);
+        data.push(retained);
+        continue;
+      }
 
       // A severity outside the model still gets a row: it is listed with its
       // raw name rather than rendering an empty cell.
@@ -948,6 +1024,7 @@ class Diagnostics {
         </tr>
       );
 
+      this._renderedRows.set(visibleIndex, item);
       data.push(item);
     }
 
@@ -966,7 +1043,7 @@ class Diagnostics {
       );
     }
     rows.push(...data);
-    if (!details && rowHeight && end < visible.length) {
+    if (!this._detailsMessage && rowHeight && end < visible.length) {
       rows.push(
         <tr
           key="diagnostics-spacer-after"
@@ -976,55 +1053,7 @@ class Diagnostics {
       );
     }
 
-    return (
-      // tabIndex -1, not 0. Every other focusable panel in the fleet uses -1:
-      // the panel is reached with alt-l or a click, not by tabbing through the
-      // window, and 0 puts it in the document's tab order between the editor
-      // and whatever comes next.
-      <div
-        class={`diagnostics data-table-container${details ? "" : " tab-content-separated"}`}
-        tabIndex="-1"
-        attributes={{ "aria-busy": String(loading) }}
-      >
-        {omittedCount && !details ? (
-          <div class="diagnostics-omitted">
-            {omittedCount.toLocaleString()} {omittedCount === 1 ? "diagnostic" : "diagnostics"}{" "}
-            omitted by report limits
-          </div>
-        ) : null}
-        <table
-          class={`diagnostics-table data-table${empty ? " is-empty" : ""}`}
-          hidden={loading || Boolean(details)}
-        >
-          <thead>{head}</thead>
-          <tbody
-            ref="scrollport"
-            attributes={{ "data-scrollbar": "auto" }}
-            on={{ click: this._onRowClick }}
-          >
-            {rows}
-          </tbody>
-        </table>
-        {loading ? (
-          <div class="dock-loading" attributes={{ role: "status" }}>
-            <span class="dock-loading-icon" attributes={{ "aria-hidden": "true" }}>
-              <span class="icon icon-alert" />
-            </span>
-            <span>Loading diagnostics…</span>
-          </div>
-        ) : null}
-        {onScreen && details ? this._renderMessageDetails(details) : null}
-        {empty && !details ? (
-          <div class="panel-empty-state">
-            <background-tips>
-              <ul class="centered background-message">
-                <li>{emptyMessage}</li>
-              </ul>
-            </background-tips>
-          </div>
-        ) : null}
-      </div>
-    );
+    return rows;
   }
 
   getTitle() {
@@ -1155,7 +1184,7 @@ class Diagnostics {
   // Null during the first render: etch calls `render` before it has an element
   // to hand back, and the window arithmetic degrades to "render everything".
   _scrollContainer() {
-    return this.element?.querySelector("tbody") ?? null;
+    return this.refs?.rows?.element ?? null;
   }
 
   // The height of one row, in pixels, cached in `_rowHeight`.
@@ -1181,23 +1210,12 @@ class Diagnostics {
     if (row) this._resizeObserver.observe(row);
   }
 
-  // Extra rows rendered above and below the viewport, so a scroll of a row or
-  // two costs nothing.
-  static get OVERSCAN() {
-    return 40;
-  }
-
-  // Recycle rows in blocks so small wheel steps share the same render window.
-  static get BLOCK_ROWS() {
-    return 10;
-  }
-
   // How many rows the very first render puts up. There is no row to measure
   // yet, so the window cannot be computed — but rendering the whole list to
   // find that out is the thing being avoided. `update` measures and corrects
   // as soon as this paints.
   static get BOOTSTRAP_ROWS() {
-    return 200;
+    return 32;
   }
 
   // Whether anything can see the panel. Three ways it can be out of sight, and
@@ -1226,7 +1244,7 @@ class Diagnostics {
   // Which slice of the visible list to render.
   _visibleWindow(total) {
     // Nothing on screen wants a row. Every publish used to put up a full
-    // bootstrap window here — 200 rows, markdown and all — for a panel nobody
+    // bootstrap window here, markdown and all — for a panel nobody
     // had opened. The ResizeObserver below brings it back when it gains a box.
     if (!this._isOnScreen()) {
       return { start: 0, end: 0 };
@@ -1247,20 +1265,44 @@ class Diagnostics {
       Math.max(0, total - count),
       Math.max(0, Math.floor(viewport.scrollTop / rowHeight)),
     );
-    const block = Diagnostics.BLOCK_ROWS;
-    const start = Math.max(0, Math.floor((first - Diagnostics.OVERSCAN) / block) * block);
-    const end = Math.min(total, Math.ceil((first + count + Diagnostics.OVERSCAN) / block) * block);
-    return { start, end };
+    // Reserve half a viewport at each edge, then consume that reserve
+    // before patching again. Include the partially visible bottom row.
+    const margin = Math.max(6, Math.min(16, Math.ceil(count / 2)));
+    // Cover a first large native wheel jump before the scroll notification.
+    // At the head the whole reserve can go below the viewport.
+    const below = first === 0 ? Math.max(margin, Math.ceil(800 / rowHeight)) : margin;
+    return {
+      start: Math.max(0, first - margin),
+      end: Math.min(total, first + count + 1 + below),
+    };
   }
 
   // Scrolling only redraws when it has actually changed which rows belong on
   // screen. Without this the panel would re-render on every wheel tick.
-  _onScroll(beforePaint = false) {
+  _onScroll() {
     if (this.destroyed || this._detailsMessage) return;
-    const total = this._isOnScreen() ? this._visibleMessages().length : 0;
-    const next = this._visibleWindow(total);
-    if (next.start === this._window.start && next.end === this._window.end) return;
-    return this.update({ synchronous: beforePaint === true });
+    const port = this._scrollContainer();
+    if (!port?.clientHeight || !this._isOnScreen()) return;
+    const visible = this._visibleMessages();
+    const { start, end } = this._window;
+    const height = this._rowHeight;
+    if (
+      height &&
+      height === this._window.rowHeight &&
+      end > start &&
+      (start === 0 || start * height <= port.scrollTop) &&
+      (end === visible.length || end * height >= port.scrollTop + port.clientHeight)
+    )
+      return;
+    const next = this._visibleWindow(visible.length);
+    if (height === this._window.rowHeight && next.start === start && next.end === end) return;
+    const rows = this._renderRows(visible, next, true);
+    this.refs.rows.update({ rows, onClick: this._onRowClick });
+    this._observeRow();
+    if (this._currentRowIndex >= 0)
+      port
+        .querySelector(`[data-visible-index="${this._currentRowIndex}"]`)
+        ?.classList.add("current");
   }
 
   // Keyboard navigation starts from the editor's current message even when
@@ -1277,7 +1319,7 @@ class Diagnostics {
   _moveFocus(delta) {
     const visible = this._visibleMessages();
     if (!visible.length) return;
-    lumine.scrollbars.reveal(this.refs.scrollport);
+    lumine.scrollbars.reveal(this._scrollContainer());
     const clamp = (index) => Math.min(visible.length - 1, Math.max(0, index));
     const focusedIndex = this._visibleCache.messageIndices.get(this._focusedMessage) ?? -1;
     let index;
@@ -1336,7 +1378,7 @@ class Diagnostics {
       const target = this._navigationMessage;
       const targetIndex = this._visibleCache.messageIndices.get(target);
       if (targetIndex === undefined) return;
-      lumine.scrollbars.reveal(this.refs.scrollport);
+      lumine.scrollbars.reveal(this._scrollContainer());
       this._scrollIndexIntoView(targetIndex);
       if (viewMode === "project") {
         return await this._openMessage(target);
@@ -1358,7 +1400,7 @@ class Diagnostics {
     this._visibleMessages();
     const message = this._focusedMessage;
     if (!message) return;
-    lumine.scrollbars.reveal(this.refs.scrollport);
+    lumine.scrollbars.reveal(this._scrollContainer());
     this._navigationMessage = null;
     this._setFocusedMessage(null);
     if (this.pkg.viewMode === "project") {

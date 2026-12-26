@@ -98,12 +98,12 @@ describe("Panel diagnostic navigation", () => {
     );
     await panel._navigateMessage(1);
     assert.deepEqual(globalThis.callArgs(reveal), [[messages[0]]]);
-    assert.deepEqual(globalThis.callArgs(scrollbar), [[panel.refs.scrollport]]);
+    assert.deepEqual(globalThis.callArgs(scrollbar), [[panel._scrollContainer()]]);
   });
 
   it("reveals its exact scrollport once for previous and next on an already visible single row", async (t) => {
     await publish([diagnostic("only")]);
-    const scrollport = panel.refs.scrollport;
+    const scrollport = panel._scrollContainer();
     const position = [scrollport.scrollTop, scrollport.scrollLeft];
     const scrollbar = t.mock.method(lumine.scrollbars, "reveal", () => {});
     const navigate = t.mock.method(front, "revealMessage", () => {});
@@ -122,7 +122,7 @@ describe("Panel diagnostic navigation", () => {
     panel.setSortMethod("severity");
     await panel.update();
     await publish([...messages, diagnostic("third", 2)]);
-    panel.refs.scrollport.dispatchEvent(new Event("scroll"));
+    panel._scrollContainer().dispatchEvent(new Event("scroll"));
     await panel.update();
     assert.equal(scrollbar.mock.callCount(), 0);
   });
