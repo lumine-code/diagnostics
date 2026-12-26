@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { Diagnostics } = require("../../lib/diagnostics");
 const { Front } = require("../../lib/front");
 const { normalize, fakeHub } = require("../../spec/fake-hub");
@@ -151,7 +150,7 @@ describe("lib/diagnostics", () => {
 
     it("does not exist until the first arrow press, entering from the ends", async () => {
       await publish(["error", "warning", "info"]);
-      assert.ok(focusedRows() === 0);
+      assert.equal(focusedRows(), 0);
 
       panel._moveFocus(-1);
       await panel.update();
@@ -179,7 +178,7 @@ describe("lib/diagnostics", () => {
       // One that drops the message drops the cursor's row with it.
       messages = messages.filter((candidate) => candidate !== focused);
       await panel.update();
-      assert.ok(focusedRows() === 0);
+      assert.equal(focusedRows(), 0);
     });
 
     it("confirm needs a cursor, reveals the message, and drops the cursor", async () => {
@@ -194,7 +193,7 @@ describe("lib/diagnostics", () => {
       panel._confirmFocused();
       await panel.update();
       assert.deepEqual(revealed, ["error at 0"]);
-      assert.ok(focusedRows() === 0);
+      assert.equal(focusedRows(), 0);
     });
 
     it("reveals the actual scrollport once when a focused row is confirmed without scrolling", async (t) => {
@@ -209,14 +208,8 @@ describe("lib/diagnostics", () => {
       await lumine.commands.dispatch(panel.element, "core:confirm");
       await panel.update();
 
-      assert.deepEqual(
-        navigate.mock.calls.map((call) => call.arguments),
-        [[messages[0]]],
-      );
-      assert.deepEqual(
-        reveal.mock.calls.map((call) => call.arguments),
-        [[scrollport]],
-      );
+      assert.deepEqual(globalThis.callArgs(navigate), [[messages[0]]]);
+      assert.deepEqual(globalThis.callArgs(reveal), [[scrollport]]);
       assert.deepEqual([scrollport.scrollTop, scrollport.scrollLeft], position);
     });
 
@@ -245,7 +238,7 @@ describe("lib/diagnostics", () => {
 
       panel.element.dispatchEvent(new FocusEvent("focusout", { relatedTarget: null }));
       await panel.update();
-      assert.ok(focusedRows() === 0);
+      assert.equal(focusedRows(), 0);
     });
 
     it("keeps focus on the latest object for an unchanged diagnostic key", async (t) => {
@@ -266,10 +259,7 @@ describe("lib/diagnostics", () => {
       );
       const reveal = t.mock.method(front, "revealMessage", () => {});
       panel._confirmFocused();
-      assert.deepEqual(
-        reveal.mock.calls.map((call) => call.arguments),
-        [[replacement]],
-      );
+      assert.deepEqual(globalThis.callArgs(reveal), [[replacement]]);
     });
 
     it("drops keyboard focus when its message is filtered out", async (t) => {
@@ -321,10 +311,7 @@ describe("lib/diagnostics", () => {
 
       panel._updateCurrentRowHighlight();
 
-      assert.deepEqual(
-        query.mock.calls.map((call) => call.arguments),
-        [[editor, editor.getCursorBufferPosition()]],
-      );
+      assert.deepEqual(globalThis.callArgs(query), [[editor, editor.getCursorBufferPosition()]]);
       assert.equal(
         reads.every((read) => read.mock.callCount() === 0),
         true,
@@ -454,7 +441,7 @@ describe("lib/diagnostics", () => {
     });
 
     it("shows everything by default", () => {
-      assert.ok(panel.hiddenSeverities.size === 0);
+      assert.equal(panel.hiddenSeverities.size, 0);
       assert.equal(panel.isSeverityVisible("hint"), true);
       assert.equal(panel.isSeverityVisible("boom"), true);
     });
@@ -621,27 +608,21 @@ describe("lib/diagnostics", () => {
       assert.equal(origin.textContent.trim(), "[c] main.dat:722:1");
       altClick(origin);
       await panel.update();
-      assert.deepEqual(
-        open.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(open), [
         [
-          [
-            mainFile,
-            {
-              initialLine: 721,
-              initialColumn: 0,
-              pending: true,
-            },
-          ],
+          mainFile,
+          {
+            initialLine: 721,
+            initialColumn: 0,
+            pending: true,
+          },
         ],
-      );
+      ]);
       assert.equal(reveal.mock.callCount(), 0);
       assert.equal(details(), null);
 
       excerpt().click();
-      assert.deepEqual(
-        reveal.mock.calls.map((call) => call.arguments),
-        [[messages[0]]],
-      );
+      assert.deepEqual(globalThis.callArgs(reveal), [[messages[0]]]);
     });
 
     it("copies Ruff details without serializing the open editor buffer", async (t) => {
@@ -706,13 +687,9 @@ describe("lib/diagnostics", () => {
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-details");
       const result = JSON.parse(copy.mock.calls.at(-1).arguments[0]);
       assert.equal(result.description, "long form");
-      assert.ok(result.code === 0);
+      assert.equal(result.code, 0);
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
-      assert.ok(
-        copy.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["error at 0\n\nlong form"]),
-        ),
-      );
+      globalThis.assertCalledWith(copy, "error at 0\n\nlong form");
       assert.equal(description.mock.callCount(), 1);
     });
 
@@ -725,10 +702,7 @@ describe("lib/diagnostics", () => {
       await lumine.commands.dispatch(excerpt(), "diagnostics:copy-description");
       pending.resolve("late");
       await first;
-      assert.deepEqual(
-        copy.mock.calls.map((call) => call.arguments),
-        [["latest"]],
-      );
+      assert.deepEqual(globalThis.callArgs(copy), [["latest"]]);
     });
 
     for (const command of ["copy-description", "copy-details"]) {
@@ -739,10 +713,9 @@ describe("lib/diagnostics", () => {
         t.mock.method(lumine.notifications, "addWarning", () => {});
         await publishOne({});
         await lumine.commands.dispatch(excerpt(), `diagnostics:${command}`);
-        assert.deepEqual(
-          lumine.notifications.addWarning.mock.calls.map((call) => call.arguments),
-          [["Unable to copy the diagnostic.", { detail: "Clipboard busy", dismissable: true }]],
-        );
+        assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
+          ["Unable to copy the diagnostic.", { detail: "Clipboard busy", dismissable: true }],
+        ]);
       });
     }
 
@@ -772,19 +745,16 @@ describe("lib/diagnostics", () => {
         ["[c] main.dat:722:1", "includes/loads.dat:21:3"],
       );
       related[1].click();
-      assert.deepEqual(
-        open.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(open), [
         [
-          [
-            includeFile,
-            {
-              initialLine: 20,
-              initialColumn: 2,
-              pending: true,
-            },
-          ],
+          includeFile,
+          {
+            initialLine: 20,
+            initialColumn: 2,
+            pending: true,
+          },
         ],
-      );
+      ]);
       assert.equal(reveal.mock.callCount(), 0);
 
       assert.equal(back().getAttribute("aria-label"), "Back to diagnostics");
@@ -837,7 +807,7 @@ describe("lib/diagnostics", () => {
         altClick(excerpt());
         await panel.update();
 
-        assert.ok(table().getBoundingClientRect().height === 0);
+        assert.equal(table().getBoundingClientRect().height, 0);
         const panelBounds = panel.element.getBoundingClientRect();
         const detailsBounds = details().getBoundingClientRect();
         assert.ok(detailsBounds.height > panelBounds.height - rowHeight);
@@ -875,7 +845,7 @@ describe("lib/diagnostics", () => {
           return Promise.resolve("the long form");
         },
       });
-      assert.ok(calls === 0);
+      assert.equal(calls, 0);
       assert.equal(cell().querySelector(".diagnostics-detail"), null);
 
       altClick(excerpt());
@@ -897,10 +867,9 @@ describe("lib/diagnostics", () => {
 
       cell().querySelector(".diagnostics-more-info").click();
 
-      assert.ok(
-        lumine.shell.openExternal.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, ["https://docs.astral.sh/ruff/rules/unused-import"]),
-        ),
+      globalThis.assertCalledWith(
+        lumine.shell.openExternal,
+        "https://docs.astral.sh/ruff/rules/unused-import",
       );
       assert.equal(reveal.mock.callCount(), 0);
     });
@@ -922,13 +891,10 @@ describe("lib/diagnostics", () => {
       cell().querySelector(".diagnostics-more-info").click();
       await conditionPromise(() => lumine.notifications.addWarning.mock.callCount() > 0);
 
-      assert.ok(
-        lumine.notifications.addWarning.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [
-            "Unable to open the linter documentation.",
-            { detail: error.message, dismissable: true },
-          ]),
-        ),
+      globalThis.assertCalledWith(
+        lumine.notifications.addWarning,
+        "Unable to open the linter documentation.",
+        { detail: error.message, dismissable: true },
       );
     });
   });
@@ -946,10 +912,7 @@ describe("lib/diagnostics", () => {
     const copy = t.mock.method(lumine.clipboard, "write", () => {});
     first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     await lumine.commands.dispatch(second, "diagnostics:copy-description");
-    assert.deepEqual(
-      copy.mock.calls.map((call) => call.arguments),
-      [["warning at 1"]],
-    );
+    assert.deepEqual(globalThis.callArgs(copy), [["warning at 1"]]);
     copy.mock.resetCalls();
     await lumine.commands.dispatch(second, "diagnostics:copy-details");
     assert.equal(JSON.parse(copy.mock.calls.at(-1).arguments[0]).excerpt, "warning at 1");
@@ -973,10 +936,7 @@ describe("lib/diagnostics", () => {
       assert.equal(lumine.commands.canDispatch(old, "diagnostics:copy-details"), false);
       const current = panel.element.querySelector(".diagnostics-row");
       await lumine.commands.dispatch(current, "diagnostics:copy-description");
-      assert.deepEqual(
-        copy.mock.calls.map((call) => call.arguments),
-        [["error at 0\n\nReplacement"]],
-      );
+      assert.deepEqual(globalThis.callArgs(copy), [["error at 0\n\nReplacement"]]);
     });
   }
 
@@ -1371,14 +1331,14 @@ describe("lib/diagnostics", () => {
       panel.element.remove();
       await panel.update();
 
-      assert.ok(rowCount() === 0);
+      assert.equal(rowCount(), 0);
     });
 
     it("renders no rows while an ancestor is hiding it", async () => {
       await publish(["error", "warning"]);
       panel.element.style.display = "none";
       await panel.update();
-      assert.ok(rowCount() === 0);
+      assert.equal(rowCount(), 0);
 
       panel.element.style.display = "";
       await panel.update();
@@ -1402,7 +1362,7 @@ describe("lib/diagnostics", () => {
       globalThis.attachToDOM(lumine.views.getView(lumine.workspace));
       panel.element.remove();
       await publish(["error", "warning"]);
-      assert.ok(rowCount() === 0);
+      assert.equal(rowCount(), 0);
 
       await panel.toggle();
 
@@ -1531,11 +1491,7 @@ describe("lib/diagnostics", () => {
 
       await panel._openMessage(messages[0]);
 
-      assert.ok(
-        open.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [editor, { searchAllPanes: true }]),
-        ),
-      );
+      globalThis.assertCalledWith(open, editor, { searchAllPanes: true });
       assert.deepEqual(editor.getCursorBufferPosition().toArray(), [0, 6]);
       assert.deepEqual(requestedScroll.mock.calls.at(-1).arguments[0].options.mode, [25, 75]);
     });
@@ -1555,15 +1511,9 @@ describe("lib/diagnostics", () => {
         const move = t.mock.method(copy, "setCursorBufferPosition");
         messages[0].location.file = "/old-name.js";
         const pending = panel._openMessage(messages[0]);
-        assert.deepEqual(
-          lookup.mock.calls.map((call) => call.arguments),
-          [[editor.getBuffer()]],
-        );
+        assert.deepEqual(globalThis.callArgs(lookup), [[editor.getBuffer()]]);
         assert.equal(scan.mock.callCount(), 0);
-        assert.deepEqual(
-          open.mock.calls.map((call) => call.arguments),
-          [[copy, { searchAllPanes: true }]],
-        );
+        assert.deepEqual(globalThis.callArgs(open), [[copy, { searchAllPanes: true }]]);
         copy.destroy();
         opening.resolve(copy);
         await pending;

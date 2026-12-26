@@ -79,7 +79,7 @@ describe("Clearing omitted diagnostics through linter.ui", () => {
     expectAvailability(true);
     await lumine.commands.dispatch(target, "diagnostics:clear");
     await repaint();
-    assert.ok(hub.getOmittedCount() === 0);
+    assert.equal(hub.getOmittedCount(), 0);
     assert.equal(notice(), null);
     expectAvailability(false);
   });

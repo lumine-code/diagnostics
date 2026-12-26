@@ -80,10 +80,7 @@ describe("Panel diagnostic navigation", () => {
     assert.equal(next.disabled, false);
     previous.click();
     next.click();
-    assert.deepEqual(
-      navigate.mock.calls.map((call) => call.arguments),
-      [[-1], [1]],
-    );
+    assert.deepEqual(globalThis.callArgs(navigate), [[-1], [1]]);
   });
 
   it("does nothing when navigation is called on an empty or fully filtered list", async (t) => {
@@ -108,14 +105,8 @@ describe("Panel diagnostic navigation", () => {
       true,
     );
     await panel._navigateMessage(1);
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[messages[0]]],
-    );
-    assert.deepEqual(
-      scrollbar.mock.calls.map((call) => call.arguments),
-      [[panel.refs.scrollport]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[messages[0]]]);
+    assert.deepEqual(globalThis.callArgs(scrollbar), [[panel.refs.scrollport]]);
   });
 
   it("reveals its exact scrollport once for previous and next on an already visible single row", async (t) => {
@@ -127,10 +118,7 @@ describe("Panel diagnostic navigation", () => {
     for (const delta of [-1, 1]) {
       scrollbar.mock.resetCalls();
       await panel._navigateMessage(delta);
-      assert.deepEqual(
-        scrollbar.mock.calls.map((call) => call.arguments),
-        [[scrollport]],
-      );
+      assert.deepEqual(globalThis.callArgs(scrollbar), [[scrollport]]);
       assert.deepEqual(navigate.mock.calls.at(-1).arguments, [messages[0]]);
       assert.deepEqual([scrollport.scrollTop, scrollport.scrollLeft], position);
     }
@@ -205,7 +193,7 @@ describe("Panel diagnostic navigation", () => {
     await panel._navigateMessage(-1);
 
     assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments).map(([message]) => message.excerpt),
+      globalThis.callArgs(reveal).map(([message]) => message.excerpt),
       ["hint", "info", "error", "hint", "error"],
     );
   });
@@ -215,10 +203,7 @@ describe("Panel diagnostic navigation", () => {
     const reveal = t.mock.method(front, "revealMessage", () => {});
     await panel._navigateMessage(-1);
     await panel._navigateMessage(1);
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[messages[1]], [messages[0]]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[messages[1]], [messages[0]]]);
   });
 
   it("starts from the keyboard selection ahead of an earlier button navigation anchor", async (t) => {
@@ -252,10 +237,7 @@ describe("Panel diagnostic navigation", () => {
     await panel._navigateMessage(1);
     assert.equal(panel._currentMessage(), messages[0]);
 
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[messages[1]], [messages[2]], [messages[0]]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[messages[1]], [messages[2]], [messages[0]]]);
   });
 
   it("uses only current-file messages in file mode and opens the full project after switching mode", async (t) => {
@@ -267,19 +249,13 @@ describe("Panel diagnostic navigation", () => {
     const open = t.mock.method(panel, "_openMessage", () => {});
     await panel._navigateMessage(1);
     await panel._navigateMessage(1);
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[own], [own]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[own], [own]]);
     assert.equal(open.mock.callCount(), 0);
 
     front.setViewMode("project");
     await panel.update();
     await panel._navigateMessage(1);
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
-      [[foreign]],
-    );
+    assert.deepEqual(globalThis.callArgs(open), [[foreign]]);
   });
 
   it("keeps its project position when opening another file resets the current editor", async (t) => {
@@ -304,7 +280,7 @@ describe("Panel diagnostic navigation", () => {
     await panel._navigateMessage(1);
 
     assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments).map(([file]) => file),
+      globalThis.callArgs(open).map(([file]) => file),
       ["/a.js", "/b.js", "/a.js"],
     );
     assert.deepEqual(open.mock.calls.at(0).arguments[1], {
@@ -438,10 +414,7 @@ describe("Panel diagnostic navigation", () => {
     front.render({ messages, updated: [replacement], added: [], removed: [] });
     pending.resolve();
     await navigation;
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[replacement]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[replacement]]);
   });
 
   it("does not update the panel after destruction while a reveal is pending", async (t) => {

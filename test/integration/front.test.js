@@ -83,11 +83,8 @@ describe("lib/front", () => {
 
     front.scheduleOmissionUpdate();
     front.detach();
-    assert.deepEqual(
-      cancel.mock.calls.map((call) => call.arguments),
-      [[17]],
-    );
-    assert.ok(front.getOmittedCount() === 0);
+    assert.deepEqual(globalThis.callArgs(cancel), [[17]]);
+    assert.equal(front.getOmittedCount(), 0);
     statusUpdate.mock.resetCalls();
     panelUpdate.mock.resetCalls();
     invalidateAvailability.mock.resetCalls();
@@ -119,10 +116,7 @@ describe("lib/front", () => {
     element.ownerDocument = { defaultView: second };
     front.scheduleOmissionUpdate();
 
-    assert.deepEqual(
-      first.cancelAnimationFrame.mock.calls.map((call) => call.arguments),
-      [[17]],
-    );
+    assert.deepEqual(globalThis.callArgs(first.cancelAnimationFrame), [[17]]);
     assert.equal(second.requestAnimationFrame.mock.callCount(), 1);
     first.callbacks[0](1);
     assert.equal(update.mock.callCount(), 0);
@@ -143,10 +137,7 @@ describe("lib/front", () => {
     front.attach(hub);
 
     assert.equal(front.getMessagesAtPosition(null, position), messages);
-    assert.deepEqual(
-      hub.getMessagesAtPosition.mock.calls.map((call) => call.arguments),
-      [[null, position]],
-    );
+    assert.deepEqual(globalThis.callArgs(hub.getMessagesAtPosition), [[null, position]]);
   });
 
   it("uses the attached backend for navigation and clearing and stops after detaching", (t) => {

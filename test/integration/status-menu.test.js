@@ -167,15 +167,12 @@ describe("Diagnostics status action menu", () => {
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 1 }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, metaKey: true }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, shiftKey: true }));
-    assert.deepEqual(
-      dispatch.mock.calls.map((call) => call.arguments),
-      [
-        [tile, "diagnostics:toggle"],
-        [tile, "diagnostics:project-mode"],
-        [tile, "diagnostics:next"],
-        [tile, "diagnostics:previous"],
-      ],
-    );
+    assert.deepEqual(globalThis.callArgs(dispatch), [
+      [tile, "diagnostics:toggle"],
+      [tile, "diagnostics:project-mode"],
+      [tile, "diagnostics:next"],
+      [tile, "diagnostics:previous"],
+    ]);
   });
   it("disposes menus and retained mouse listeners", async (testContext) => {
     await lumine.packages.deactivatePackage("diagnostics");

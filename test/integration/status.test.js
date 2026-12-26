@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { StatusPanel } = require("../../lib/status");
 const { Front } = require("../../lib/front");
 const { fakeHub, SEVERITIES } = require("../../spec/fake-hub");
@@ -106,11 +105,7 @@ describe("lib/status", () => {
     const noEditorStatus = new StatusPanel(noEditorFront, statusBar);
     noEditorFront.status = noEditorStatus;
 
-    assert.ok(
-      statusBar.addLeftTile.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [{ item: noEditorStatus, priority: 210 }]),
-      ),
-    );
+    globalThis.assertCalledWith(statusBar.addLeftTile, { item: noEditorStatus, priority: 210 });
     assert.deepEqual(
       noEditorStatus.counters.map((entry) => entry.severity.name),
       ["error", "warning", "info", "hint"],
