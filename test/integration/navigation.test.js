@@ -30,14 +30,6 @@ describe("Panel diagnostic navigation", () => {
     front.render({ messages });
     await panel.update();
   };
-  const deferred = () => {
-    let resolve;
-    const promise = new Promise((done) => {
-      resolve = done;
-    });
-    return { promise, resolve };
-  };
-
   beforeEach(async () => {
     lumine.config.set("diagnostics.defaultSortMethod", "position");
     messages = [];
@@ -318,7 +310,7 @@ describe("Panel diagnostic navigation", () => {
 
   it("disables both buttons during an asynchronous reveal and ignores concurrent navigation", async (t) => {
     await publish([diagnostic("first", 0), diagnostic("second", 1)]);
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const reveal = t.mock.method(front, "revealMessage", () => pending.promise);
     const navigation = panel._navigateMessage(1);
     await conditionPromise(() => reveal.mock.callCount() === 1);
@@ -366,7 +358,7 @@ describe("Panel diagnostic navigation", () => {
     await publish([diagnostic("foreign", 0, "warning", "/b.js")]);
     front.setViewMode("project");
     await panel.update();
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     t.mock.method(panel, "update", () => pending.promise);
     const open = t.mock.method(panel, "_openMessage", () => {});
     const reveal = t.mock.method(front, "revealMessage", () => {});
@@ -384,7 +376,7 @@ describe("Panel diagnostic navigation", () => {
   for (const change of ["removed", "filtered"]) {
     it(`abandons a target ${change} before navigation renders`, async (t) => {
       await publish([diagnostic("first", 0, "error"), diagnostic("second", 1)]);
-      const pending = deferred();
+      const pending = Promise.withResolvers();
       t.mock.method(panel, "update", () => pending.promise);
       const reveal = t.mock.method(front, "revealMessage", () => {});
       const scrollbar = t.mock.method(lumine.scrollbars, "reveal", () => {});
@@ -405,7 +397,7 @@ describe("Panel diagnostic navigation", () => {
 
   it("reveals the latest canonical target when metadata changes before navigation renders", async (t) => {
     await publish([diagnostic("first")]);
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     t.mock.method(panel, "update", () => pending.promise);
     const reveal = t.mock.method(front, "revealMessage", () => {});
     const navigation = panel._navigateMessage(1);
@@ -419,7 +411,7 @@ describe("Panel diagnostic navigation", () => {
 
   it("does not update the panel after destruction while a reveal is pending", async (t) => {
     await publish([diagnostic("first")]);
-    const pending = deferred();
+    const pending = Promise.withResolvers();
     const reveal = t.mock.method(front, "revealMessage", () => pending.promise);
     const navigation = panel._navigateMessage(1);
     await conditionPromise(() => reveal.mock.callCount() === 1);
