@@ -1,7 +1,7 @@
 /** @jsx etch.dom */
 const etch = require("@lumine-code/etch");
 const path = require("path");
-const { CompositeDisposable, Emitter } = require("lumine");
+const { CompositeDisposable, Emitter, ListViewport } = require("lumine");
 const {
   renderExcerpt,
   getMessageFile,
@@ -882,12 +882,12 @@ class Diagnostics {
     );
   }
 
-  _renderRows(visible, { start, end }, reuse = false) {
+  _renderRows(visible, { start, end, reserve }, reuse = false) {
     const isProject = this.pkg.viewMode === "project";
     const previous = reuse ? this._renderedRows : null;
     this._renderedRows = new Map();
     const data = [];
-    this._window = { start, end, rowHeight: this._rowHeight };
+    this._window = { start, end, reserve, rowHeight: this._rowHeight };
 
     const roots = new Map();
     if (isProject && end > start) {
@@ -1265,15 +1265,19 @@ class Diagnostics {
       Math.max(0, total - count),
       Math.max(0, Math.floor(viewport.scrollTop / rowHeight)),
     );
-    // Reserve half a viewport at each edge, then consume that reserve
-    // before patching again. Include the partially visible bottom row.
-    const margin = Math.max(6, Math.min(16, Math.ceil(count / 2)));
+    const { margin, reserve } = ListViewport.scrollMargins(
+      viewport,
+      viewport.clientHeight,
+      rowHeight,
+      Math.max(6, Math.min(16, Math.ceil(count / 2))),
+    );
     // Cover a first large native wheel jump before the scroll notification.
     // At the head the whole reserve can go below the viewport.
     const below = first === 0 ? Math.max(margin, Math.ceil(800 / rowHeight)) : margin;
     return {
       start: Math.max(0, first - margin),
       end: Math.min(total, first + count + 1 + below),
+      reserve,
     };
   }
 
@@ -1284,14 +1288,14 @@ class Diagnostics {
     const port = this._scrollContainer();
     if (!port?.clientHeight || !this._isOnScreen()) return;
     const visible = this._visibleMessages();
-    const { start, end } = this._window;
+    const { start, end, reserve = 0 } = this._window;
     const height = this._rowHeight;
     if (
       height &&
       height === this._window.rowHeight &&
       end > start &&
-      (start === 0 || start * height <= port.scrollTop) &&
-      (end === visible.length || end * height >= port.scrollTop + port.clientHeight)
+      (start === 0 || (start + reserve) * height <= port.scrollTop) &&
+      (end === visible.length || (end - reserve) * height >= port.scrollTop + port.clientHeight)
     )
       return;
     const next = this._visibleWindow(visible.length);
