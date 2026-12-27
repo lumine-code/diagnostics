@@ -47,6 +47,33 @@ describe("lib/status", () => {
     front.dispose();
   });
 
+  it("renders the current counts once on each status bar connection", (t) => {
+    messages = [message("warning")];
+    front.render({ messages });
+    const counts = t.mock.method(front, "getMessageCounts");
+    const bar = { addLeftTile: () => ({ destroy() {} }) };
+    for (let i = 1; i <= 2; i++) {
+      const panel = new StatusPanel(front, bar);
+      try {
+        assert.equal(panel.editor, front.editor);
+        assert.equal(panel.messageCount, 1);
+        assert.equal(counts.mock.callCount(), i);
+      } finally {
+        panel.destroy();
+      }
+    }
+  });
+
+  it("updates the counters once when the active editor changes or the hub detaches", (t) => {
+    const update = t.mock.method(status, "update");
+    front.setEditor();
+    assert.equal(status.editor, front.editor);
+    assert.equal(update.mock.callCount(), 1);
+    front.detach();
+    assert.equal(status.editor, null);
+    assert.equal(update.mock.callCount(), 2);
+  });
+
   it("builds one tile per severity, in precedence order", () => {
     assert.deepEqual(
       status.counters.map((tile) => tile.severity.name),
