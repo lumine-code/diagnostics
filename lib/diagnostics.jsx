@@ -266,7 +266,7 @@ class Diagnostics {
         void lumine.shell.openExternal(moreInfo.dataset.url).catch((error) => {
           lumine.notifications.addWarning("Unable to open the linter documentation.", {
             detail: error.message,
-            dismissable: true,
+            persistent: true,
           });
         });
       }
@@ -463,7 +463,7 @@ class Diagnostics {
       if (this.destroyed || this._copyRequest !== request) return;
       lumine.notifications.addWarning("Unable to copy the diagnostic.", {
         detail: error?.message ?? String(error),
-        dismissable: true,
+        persistent: true,
       });
     }
   }

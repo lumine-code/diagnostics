@@ -759,7 +759,7 @@ describe("lib/diagnostics", () => {
         await publishOne({});
         await lumine.commands.dispatch(excerpt(), `diagnostics:${command}`);
         assert.deepEqual(globalThis.callArgs(lumine.notifications.addWarning), [
-          ["Unable to copy the diagnostic.", { detail: "Clipboard busy", dismissable: true }],
+          ["Unable to copy the diagnostic.", { detail: "Clipboard busy", persistent: true }],
         ]);
       });
     }
@@ -939,7 +939,7 @@ describe("lib/diagnostics", () => {
       globalThis.assertCalledWith(
         lumine.notifications.addWarning,
         "Unable to open the linter documentation.",
-        { detail: error.message, dismissable: true },
+        { detail: error.message, persistent: true },
       );
     });
   });
