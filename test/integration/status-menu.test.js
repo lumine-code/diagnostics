@@ -161,12 +161,18 @@ describe("Diagnostics status action menu", () => {
     const dispatch = testContext.mock.method(lumine.commands, "dispatch", () => {});
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 2, bubbles: true }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 2, ctrlKey: true, bubbles: true }));
-    lumine.contextMenu.templateForElement(tile);
-    assert.equal(dispatch.mock.callCount(), 0);
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
     tile.dispatchEvent(new MouseEvent("mouseup", { button: 1 }));
-    tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, metaKey: true }));
-    tile.dispatchEvent(new MouseEvent("mouseup", { button: 0, shiftKey: true }));
+    tile.dispatchEvent(new MouseEvent("auxclick", { button: 2 }));
+    lumine.contextMenu.templateForElement(tile);
+    assert.equal(dispatch.mock.callCount(), 0);
+    tile.dispatchEvent(new MouseEvent("click", { button: 0 }));
+    const press = new MouseEvent("mousedown", { button: 1, cancelable: true });
+    tile.dispatchEvent(press);
+    assert.equal(press.defaultPrevented, true);
+    tile.dispatchEvent(new MouseEvent("auxclick", { button: 1 }));
+    tile.dispatchEvent(new MouseEvent("click", { button: 0, metaKey: true }));
+    tile.dispatchEvent(new MouseEvent("click", { button: 0, shiftKey: true }));
     assert.deepEqual(globalThis.callArgs(dispatch), [
       [tile, "diagnostics:toggle"],
       [tile, "diagnostics:project-mode"],
@@ -177,7 +183,8 @@ describe("Diagnostics status action menu", () => {
   it("disposes menus and retained mouse listeners", async (testContext) => {
     await lumine.packages.deactivatePackage("diagnostics");
     const dispatch = testContext.mock.method(lumine.commands, "dispatch", () => {});
-    tile.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
+    tile.dispatchEvent(new MouseEvent("click", { button: 0 }));
+    tile.dispatchEvent(new MouseEvent("auxclick", { button: 1 }));
     assert.equal(dispatch.mock.callCount(), 0);
     assert.deepEqual(lumine.contextMenu.templateForElement(tile), []);
   });

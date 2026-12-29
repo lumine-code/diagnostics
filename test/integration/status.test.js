@@ -74,6 +74,22 @@ describe("lib/status", () => {
     assert.equal(update.mock.callCount(), 2);
   });
 
+  it("keeps unchanged counter text and accessibility attributes stable across editor changes", () => {
+    messages = [message("warning")];
+    front.render({ messages });
+    const observer = new MutationObserver(() => {});
+    observer.observe(status.element, { attributes: true, childList: true, subtree: true });
+    try {
+      front.setEditor();
+      assert.deepEqual(observer.takeRecords(), []);
+      messages = [];
+      front.render({ messages });
+      assert.ok(observer.takeRecords().length > 0);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
   it("builds one tile per severity, in precedence order", () => {
     assert.deepEqual(
       status.counters.map((tile) => tile.severity.name),

@@ -96,14 +96,28 @@ class Diagnostics {
     etch.initialize(this);
     this._syncHeaderTooltips();
 
-    // Prevent browser auto-scroll on middle-click
+    // The hub may republish a reused message or list during the gesture.
+    // Retain its identity without keeping an evicted diagnostic alive.
     this.element.addEventListener("mousedown", (e) => {
-      if (e.button === 1) e.preventDefault();
+      this._middlePress = null;
+      if (e.button !== 1) return;
+      e.preventDefault();
+      if (this._detailsMessage || e.target.closest(".diagnostics-related-location")) return;
+      const message = this._messageForRow(e.target);
+      if (message)
+        this._middlePress = {
+          id: this._rowIds.get(message),
+          revision: this.pkg.messageRevision,
+        };
     });
 
-    // Handle middle-click to delete individual messages
-    this.element.addEventListener("mouseup", (e) => {
+    // Chromium targets auxclick at the common ancestor of the press and
+    // release. Ending a pan from outside the row cannot delete a message.
+    this.element.addEventListener("auxclick", (e) => {
       if (e.button === 1) this._onRowMiddleClick(e);
+    });
+    this.element.addEventListener("pointercancel", () => {
+      this._middlePress = null;
     });
 
     // Leaving the panel ends the keyboard journey; no cursor lies in wait
@@ -130,10 +144,19 @@ class Diagnostics {
       // Theme density can resize a row without resizing the viewport. Watch a
       // rendered row too, and rebuild the spacers whenever its height changes.
       this._resizeObserver = new ResizeObserver(() => {
-        if (this._detailsMessage || !scrollContainer.clientHeight) return;
+        if (
+          this._renderedHidden ||
+          this._detailsMessage ||
+          !this._isOnScreen() ||
+          !scrollContainer.clientHeight
+        )
+          return;
         const previousHeight = this._rowHeight;
         this._rowHeight = 0;
         const rowHeight = this._measureRowHeight();
+        // A tab can regain its box before the first row is mounted. Dropping
+        // the cached height there would shrink a long list to BOOTSTRAP_ROWS.
+        if (!rowHeight) this._rowHeight = previousHeight;
         if (rowHeight && rowHeight !== previousHeight) {
           this.update();
         } else {
@@ -144,17 +167,15 @@ class Diagnostics {
       this._observeRow();
     }
 
-    // Register context menu and keyboard navigation commands
-    // The panel renders nothing while it is out of sight, so it has to be told
-    // when it comes back. Neither transition resizes anything the observer
-    // above is watching: a pane shows its active item by lifting a `display`,
-    // and a dock opens by growing a mask over content that never changed size.
+    // Follow this item even in a split dock. The hub already reports changes
+    // to the active editor, including those made while a dock has focus.
     this._disposables.add(
-      lumine.workspace.onDidChangeActivePaneItem(() => this.update()),
-      ...lumine.workspace
-        .getPaneContainers()
-        .filter((container) => typeof container.onDidChangeVisible === "function")
-        .map((container) => container.onDidChangeVisible(() => this.update())),
+      lumine.workspace.observeDockItemVisibility(this, (visible) => {
+        const previous = this._dockVisible;
+        this._dockVisible = visible;
+        if (!visible) this._middlePress = null;
+        if (visible || previous) void this.update();
+      }),
     );
     const onDiagnostic = ({ target }) =>
       !this._detailsMessage && Boolean(this._messageForRow(target));
@@ -291,9 +312,19 @@ class Diagnostics {
   }
 
   _onRowMiddleClick(event) {
-    if (this._detailsMessage || event.target.closest(".diagnostics-related-location")) return;
+    const pressed = this._middlePress;
+    this._middlePress = null;
+    if (
+      !pressed ||
+      pressed.revision !== this.pkg.messageRevision ||
+      this._detailsMessage ||
+      event.target.closest(".diagnostics-related-location")
+    )
+      return;
     const message = this._messageForRow(event.target);
-    if (message) this.pkg.deleteMessage(message);
+    if (!message || this._rowIds.get(message) !== pressed.id) return;
+    event.preventDefault();
+    this.pkg.deleteMessage(message);
   }
 
   setEditor(editor) {
@@ -370,7 +401,7 @@ class Diagnostics {
       tbody.querySelector(`.diagnostics-row[data-visible-index="${visibleIndex}"]`);
 
     // Remove current class from old row
-    if (this._currentRowIndex >= 0) {
+    if (currentRowChanged && this._currentRowIndex >= 0) {
       const oldRow = rowAt(this._currentRowIndex);
       if (oldRow) {
         oldRow.classList.remove("current");
@@ -381,7 +412,7 @@ class Diagnostics {
     if (newRowIndex >= 0) {
       const newRow = rowAt(newRowIndex);
       if (newRow) {
-        newRow.classList.add("current");
+        newRow.classList.toggle("current", true);
       }
     }
 
@@ -662,6 +693,8 @@ class Diagnostics {
 
   destroy() {
     this.destroyed = true;
+    clearTimeout(this._highlightTimer);
+    this._highlightRead?.dispose();
     this.orderRequest?.abort();
     for (const tooltip of this._headerTooltips.values()) tooltip.dispose();
     this._headerTooltips.clear();
@@ -689,14 +722,40 @@ class Diagnostics {
     return this.emitter.on("did-destroy", callback);
   }
 
-  update() {
+  update({ editorOnly = false } = {}) {
+    if (this.destroyed) return Promise.resolve();
+    if (this._renderedHidden && !this._dockVisible && lumine.workspace.paneForItem(this)) {
+      if (this._lastMessageRevision !== this.pkg.messageRevision || !this._sortedMessagesCache) {
+        this._lastMessages = this._sortedMessagesCache = this._visibleCache = null;
+      }
+      return Promise.resolve();
+    }
+    // A project list does not depend on the active editor. Only the cursor
+    // highlight can move. Read its final position after the tab is laid out.
+    if (
+      editorOnly &&
+      this.pkg.viewMode === "project" &&
+      this._lastViewMode === "project" &&
+      this._lastMessageRevision === this.pkg.messageRevision &&
+      this._sortedMessagesCache &&
+      !this._renderedHidden &&
+      !this._navigating
+    ) {
+      this._highlightRead ??= lumine.views.readDocument(() => {
+        this._highlightRead = null;
+        if (!this.destroyed && !this._detailsMessage) this._updateCurrentRowHighlight();
+      });
+      return Promise.resolve();
+    }
+    this._highlightRead?.dispose();
+    this._highlightRead = null;
     // Etch does not own .current. Clear the DOM class before patching, but keep
     // its logical index so restoring the highlight does not also reset scroll.
     const currentRow = this.element?.querySelector(".diagnostics-row.current");
     if (currentRow) currentRow.classList.remove("current");
     const rendered = etch.update(this);
     return Promise.resolve(rendered).then(() => {
-      if (this.destroyed || this._detailsMessage) return;
+      if (this.destroyed || this._detailsMessage || this._renderedHidden) return;
       const list = this._scrollContainer();
       if (this._listViewport && list?.clientHeight) {
         list.scrollTop = this._listViewport.scrollTop;
@@ -764,9 +823,12 @@ class Diagnostics {
     const isProject = this.pkg.viewMode === "project";
     // Keep sorting lazy while the dock is hidden, including for button state.
     const onScreen = this._isOnScreen();
-    const visible = onScreen ? this._visibleMessages() : [];
+    this._renderedHidden = !onScreen;
+    // A closed dock still has a layout box. Retain the old list's height
+    // as one spacer so Chromium cannot clamp the user's scrollTop to zero.
+    const visible = onScreen ? this._visibleMessages() : (this._visibleCache?.messages ?? []);
     const details = this._detailsMessage;
-    const navigationDisabled = visible.length === 0 || this._navigating;
+    const navigationDisabled = !onScreen || visible.length === 0 || this._navigating;
     const loading = !this.pkg.hub && Boolean(this.pkg.initializing);
     const empty = !loading && onScreen && visible.length === 0;
     const omittedCount = onScreen ? this.pkg.getOmittedCount() : 0;
@@ -1140,17 +1202,21 @@ class Diagnostics {
   }
 
   observe() {
+    this._middlePress = null;
+    clearTimeout(this._highlightTimer);
+    this._highlightTimer = null;
     if (this.cwatch) {
       this.cwatch.dispose();
       this.cwatch = null;
     }
     if (this.editor) {
-      // Use CSS-only highlight update instead of full re-render
-      // This is much faster as it only updates 2 DOM elements instead of entire table
-      const updateHighlight = throttle(() => this._updateCurrentRowHighlight(), 100);
       this.cwatch = this.editor.onDidChangeCursorBufferPosition(() => {
         if (!this._navigating) this._navigationMessage = null;
-        updateHighlight();
+        if (this._renderedHidden || this._detailsMessage || this._highlightTimer) return;
+        this._highlightTimer = setTimeout(() => {
+          this._highlightTimer = null;
+          if (!this.destroyed && !this._detailsMessage) this._updateCurrentRowHighlight();
+        }, 100);
       });
     }
   }
@@ -1172,11 +1238,13 @@ class Diagnostics {
     const rowTop = visibleIndex * rowHeight;
     const rowBottom = rowTop + rowHeight;
 
+    lumine.scrollbars.interrupt(container);
     if (rowTop < container.scrollTop) {
       container.scrollTop = Math.floor(rowTop);
     } else if (rowBottom > container.scrollTop + container.clientHeight) {
       container.scrollTop = Math.ceil(rowBottom - container.clientHeight);
-    }
+    } else return;
+    this._onScroll();
   }
 
   // The visible rows, in render order: sorted, severity-filtered.
@@ -1269,27 +1337,13 @@ class Diagnostics {
     return 32;
   }
 
-  // Whether anything can see the panel. Three ways it can be out of sight, and
-  // the element only knows about two of them:
-  //
-  // - it is not in the document at all, because the panel has never been opened;
-  // - a pane is hiding it, which is how another tab of the same pane shows;
-  // - the dock holding it is closed — and a closed dock is a zero-sized mask
-  //   over content that keeps its own size, so nothing about the element says so.
-  //
-  // Deliberately not a size test: an unstyled panel is visible and measures
-  // zero, and that is the case BOOTSTRAP_ROWS exists for.
+  // The dock tracks the selected item without forcing layout on a cursor
+  // change. Independently embedded panels still use DOM visibility.
   _isOnScreen() {
-    if (!this.element?.checkVisibility()) {
-      return false;
-    }
-    // Not a pane item at all — whoever put the element in the document is
-    // showing it. Only a spec or an embedder takes this path.
-    if (!lumine.workspace.paneForItem(this)) {
-      return true;
-    }
-    const container = lumine.workspace.paneContainerForItem(this);
-    return typeof container?.isVisible === "function" ? container.isVisible() : true;
+    if (!this.element?.isConnected) return false;
+    return (
+      this._dockVisible || (!lumine.workspace.paneForItem(this) && this.element.checkVisibility())
+    );
   }
 
   // Which slice of the visible list to render.
@@ -1335,9 +1389,9 @@ class Diagnostics {
   // Scrolling only redraws when it has actually changed which rows belong on
   // screen. Without this the panel would re-render on every wheel tick.
   _onScroll() {
-    if (this.destroyed || this._detailsMessage) return;
+    if (this.destroyed || this._renderedHidden || this._detailsMessage) return;
     const port = this._scrollContainer();
-    if (!port?.clientHeight || !this._isOnScreen()) return;
+    if (!this._isOnScreen() || !port?.clientHeight) return;
     const visible = this._visibleMessages();
     const { start, end, reserve = 0 } = this._window;
     const height = this._rowHeight;
@@ -1491,6 +1545,7 @@ class Diagnostics {
     this._setFocusedMessage(null);
     const editor = lumine.workspace.getActiveTextEditor();
     if (editor) editor.element.focus();
+    else lumine.workspace.getCenter().activate();
   }
 
   toggleFocus() {
@@ -1531,19 +1586,6 @@ function compareMessagePosition(a, b, byFile) {
   const startB = b.location.position.start;
   if (startA.row !== startB.row) return startA.row - startB.row;
   return startA.column - startB.column;
-}
-
-function throttle(func, timeout) {
-  let timer = false;
-  return function (...args) {
-    if (timer) {
-      return;
-    }
-    timer = setTimeout(() => {
-      func.apply(this, args);
-      timer = false;
-    }, timeout);
-  };
 }
 
 module.exports = { Diagnostics };

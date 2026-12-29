@@ -63,6 +63,57 @@ describe("lib/diagnostics", () => {
     await panel.update();
   };
 
+  it("deletes only a diagnostic pressed and released on the same live row", async (t) => {
+    await publish(["error", "warning"]);
+    const remove = t.mock.method(front, "deleteMessage", () => {});
+    const [first, second] = panel.element.querySelectorAll(".diagnostics-row");
+    const middle = (target, type) => {
+      const event = new MouseEvent(type, { button: 1, bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event;
+    };
+
+    middle(first, "mouseup");
+    middle(first, "mousedown");
+    middle(second, "mouseup");
+    middle(first.parentElement, "auxclick");
+    middle(first, "mouseup");
+    middle(first, "mousedown");
+    middle(document.body, "mouseup");
+    middle(first, "mouseup");
+    middle(first, "mousedown");
+    first.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+    middle(first, "mouseup");
+    middle(first, "auxclick");
+    assert.equal(remove.mock.callCount(), 0);
+
+    assert.equal(middle(first.firstChild, "mousedown").defaultPrevented, true);
+    middle(first.lastChild, "mouseup");
+    middle(first, "auxclick");
+    assert.deepEqual(globalThis.callArgs(remove), [[messages[0]]]);
+
+    middle(second, "mousedown");
+    const replacement = { ...messages[1], excerpt: "replacement" };
+    messages = [messages[0], replacement];
+    front.render({ messages });
+    middle(second, "mouseup");
+    middle(second, "auxclick");
+    await panel.update();
+    const current = panel.element.querySelectorAll(".diagnostics-row")[1];
+    assert.equal(second.isConnected, false);
+    middle(current, "mouseup");
+    middle(current, "auxclick");
+    assert.equal(remove.mock.callCount(), 1);
+    middle(current, "mousedown");
+    replacement.excerpt = "updated in place";
+    front.render({ messages });
+    await panel.update();
+    assert.equal(panel.element.querySelectorAll(".diagnostics-row")[1], current);
+    middle(current, "mouseup");
+    middle(current, "auxclick");
+    assert.equal(remove.mock.callCount(), 1);
+  });
+
   it("orders distinct files once for project position sorting and retains line order", async (t) => {
     front.setViewMode("project");
     const sort = t.mock.fn(async (files) => files.toSorted().reverse());
@@ -443,6 +494,37 @@ describe("lib/diagnostics", () => {
 
       assert.equal(currentMessage(), own);
       assert.equal(panel._currentRowIndex, 1);
+    });
+
+    it("moves only the project highlight when the active editor changes", async (t) => {
+      const other = await lumine.workspace.open();
+      try {
+        messages = normalize([message("warning", 1), message("error", 0)]);
+        front.hub.getMessagesAtPosition = (active) => [messages[active === editor ? 0 : 1]];
+        front.setEditor();
+        front.render({ messages });
+        front.setViewMode("project");
+        await panel.update();
+        const row = () => panel.element.querySelector(".diagnostics-row.current");
+        assert.equal(row().diagnosticMessage, messages[0]);
+        const render = t.mock.method(panel, "render");
+        cursorEditor = other;
+        front.setEditor();
+        await globalThis.waitForFrames(() => row()?.diagnosticMessage === messages[1]);
+        cursorEditor = editor;
+        front.setEditor();
+        await globalThis.waitForFrames(() => row()?.diagnosticMessage === messages[0]);
+        assert.equal(render.mock.callCount(), 0);
+
+        front.hub.getOmittedCount = () => 3;
+        front.scheduleOmissionUpdate();
+        cursorEditor = other;
+        front.setEditor();
+        await globalThis.waitForFrames(() => panel.element.querySelector(".diagnostics-omitted"));
+        assert.ok(panel.element.textContent.includes("3 diagnostics omitted"));
+      } finally {
+        other.destroy();
+      }
     });
 
     it("accepts an empty indexed result without falling back to range scans", async (t) => {
@@ -1074,6 +1156,48 @@ describe("lib/diagnostics", () => {
       assert.ok(rows().length < 200);
     });
 
+    it("deletes only the row owning both ends of a native middle click", async (t) => {
+      const remove = t.mock.method(front, "deleteMessage", () => {});
+      panel.element.style.cssText = "position:fixed;left:10px;top:10px;width:900px;height:300px";
+      const [first, second] = rows();
+      const send = async (type, target) => {
+        const rect = target.getBoundingClientRect();
+        const x = Math.round(rect.left + 40);
+        const y = Math.round(rect.top + rect.height / 2);
+        assert.ok(target.contains(document.elementFromPoint(x, y)));
+        await ipcRenderer.invoke("lumine:window", "sendInputEvent", {
+          type,
+          x,
+          y,
+          globalX: x,
+          globalY: y,
+          button: "middle",
+          clickCount: 1,
+        });
+      };
+      await send("mouseDown", first);
+      await send("mouseUp", second);
+      await send("mouseDown", first);
+      await send("mouseUp", first);
+      await globalThis.waitForFrames(() => remove.mock.callCount() > 0);
+      assert.deepEqual(globalThis.callArgs(remove), [[messages[0]]]);
+
+      const down = t.mock.fn();
+      first.addEventListener("mousedown", down, { once: true });
+      await send("mouseDown", first);
+      await globalThis.waitForFrames(() => down.mock.callCount() === 1);
+      const original = messages[0];
+      messages[0] = { ...original, description: "Replacement" };
+      front.render({ messages });
+      await panel.update();
+      assert.equal(first.isConnected, false);
+      await send("mouseUp", rows()[0]);
+      await send("mouseDown", second);
+      await send("mouseUp", second);
+      await globalThis.waitForFrames(() => remove.mock.callCount() > 1);
+      assert.deepEqual(globalThis.callArgs(remove), [[original], [messages[1]]]);
+    });
+
     it("keeps the scroll height of the whole list", () => {
       const rowHeight = panel._rowHeight;
       assert.ok(rowHeight > 0);
@@ -1201,6 +1325,76 @@ describe("lib/diagnostics", () => {
       assert.ok(renderedIndices().length < 200);
     });
 
+    it("keeps the scrolled project viewport across dock closure and background publications", async (t) => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      panel.element.remove();
+      front.setViewMode("project");
+      await panel.toggle();
+      const dock = lumine.workspace.paneContainerForItem(panel);
+      const container = scrollContainer();
+      container.scrollTop = 2000 * panel._rowHeight + 3;
+      const top = container.scrollTop;
+      assert.ok(top > 0);
+      panel._onScroll();
+      assert.ok(renderedIndices().includes(2000));
+
+      dock.hide();
+      await globalThis.waitForFrames(() => rows().length === 0);
+      const render = t.mock.method(panel, "render");
+      messages = messages.slice();
+      messages[2000] = normalize([message("error", 2000)])[0];
+      messages[2000].excerpt = "updated while hidden";
+      front.render({ messages });
+      await panel.update();
+      const hiddenRenders = render.mock.callCount();
+
+      dock.show();
+      await globalThis.waitForFrames(() => rows().length > 0);
+      assert.equal(container.scrollTop, top);
+      assert.ok(renderedIndices().includes(2000));
+      assert.equal(
+        container
+          .querySelector('[data-visible-index="2000"] .diagnostics-excerpt')
+          .textContent.trim(),
+        "updated while hidden",
+      );
+      assert.equal(hiddenRenders, 0);
+    });
+
+    it("restores the viewport when switching dock tabs and clamps it if the list shrinks", async () => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      panel.element.remove();
+      await panel.toggle();
+      const pane = lumine.workspace.paneForItem(panel);
+      const other = {
+        element: document.createElement("div"),
+        getTitle: () => "Another panel",
+        getAllowedLocations: () => ["bottom"],
+        canCopy: () => false,
+      };
+      pane.addItem(other);
+      const container = scrollContainer();
+      container.scrollTop = 3000 * panel._rowHeight;
+      const top = container.scrollTop;
+      assert.ok(top > 0);
+      panel._onScroll();
+
+      pane.activateItem(other);
+      await globalThis.waitForFrames(() => rows().length === 0);
+      pane.activateItem(panel);
+      await globalThis.waitForFrames(() => rows().length > 0);
+      assert.equal(container.scrollTop, top);
+      assert.ok(renderedIndices().includes(3000));
+
+      pane.activateItem(other);
+      await globalThis.waitForFrames(() => rows().length === 0);
+      await publish(["warning", "error"]);
+      pane.activateItem(panel);
+      await globalThis.waitForFrames(() => rows().length === 2);
+      assert.equal(container.scrollTop, 0);
+      assert.deepEqual(rowsInOrder(), ["Error", "Warning"]);
+    });
+
     it("does not re-render for a scroll that does not change the window", (t) => {
       const update = t.mock.method(panel.refs.rows, "update");
       panel._onScroll();
@@ -1272,6 +1466,7 @@ describe("lib/diagnostics", () => {
 
       const expected = 4000 * panel._rowHeight;
       assert.ok(scrollContainer().scrollTop > expected - panel._rowHeight * 20);
+      assert.ok(renderedIndices().includes(4000));
     });
 
     // The point of the window is that a render costs what the viewport costs,
