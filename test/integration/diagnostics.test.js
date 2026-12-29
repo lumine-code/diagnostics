@@ -63,6 +63,50 @@ describe("lib/diagnostics", () => {
     await panel.update();
   };
 
+  it("orders distinct files once for project position sorting and retains line order", async (t) => {
+    front.setViewMode("project");
+    const sort = t.mock.fn(async (files) => files.toSorted().reverse());
+    front.sorting = { current: { sortProjectPaths: sort } };
+    const findings = [message("error", 3), message("warning", 1), message("info", 0)];
+    findings[2].location.file = "/z.js";
+    messages = normalize(findings);
+    front.render({ messages });
+    await panel.update();
+    assert.equal(sort.mock.callCount(), 0);
+    panel.setSortMethod("position");
+    await conditionPromise(() => panel._visibleMessages()[0] === messages[2]);
+    assert.deepEqual(panel._visibleMessages(), [messages[2], messages[1], messages[0]]);
+    assert.equal(sort.mock.calls[0].arguments[0].length, 2);
+    panel.setSortMethod("position");
+    await panel.update();
+    assert.deepEqual(panel._visibleMessages(), [messages[0], messages[1], messages[2]]);
+    assert.equal(sort.mock.callCount(), 1);
+  });
+
+  it("reuses a pending file order but retires it when the set of paths changes", async (t) => {
+    front.setViewMode("project");
+    const gate = Promise.withResolvers();
+    const sort = t.mock.fn(() => gate.promise);
+    front.sorting = { current: { sortProjectPaths: sort } };
+    panel.sortMethod = "position";
+    const findings = [message("error", 3), message("warning", 1)];
+    findings[1].location.file = "/b.js";
+    messages = normalize(findings);
+    front.render({ messages });
+    await panel.update();
+    panel.setSortMethod("position");
+    await panel.update();
+    assert.equal(sort.mock.callCount(), 1);
+    const signal = sort.mock.calls[0].arguments[1].signal;
+    messages = messages.slice(1);
+    front.render({ messages });
+    await panel.update();
+    assert.equal(signal.aborted, true);
+    gate.resolve(["/b.js", "/a.js"]);
+    await Promise.resolve();
+    assert.deepEqual(panel._visibleMessages(), messages);
+  });
+
   it("keeps the panel in the bottom dock", () => {
     assert.equal(panel.getDefaultLocation(), "bottom");
     assert.deepEqual(panel.getAllowedLocations(), ["bottom"]);

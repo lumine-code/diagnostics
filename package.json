@@ -45,6 +45,11 @@
     }
   },
   "consumedServices": {
+    "tree-view.sorting": {
+      "versions": {
+        "^1.1.0": "consumeTreeViewSorting"
+      }
+    },
     "status-bar": {
       "versions": {
         "^2.0.0": "consumeStatusBar"
@@ -76,7 +81,7 @@
       "enum": [
         {
           "value": "position",
-          "description": "Sort by line number only"
+          "description": "Sort by position within each file, using Tree View order in project mode when available."
         },
         {
           "value": "severity",

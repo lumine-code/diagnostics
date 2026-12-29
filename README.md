@@ -62,6 +62,7 @@ Left-click the status counter to toggle the panel, middle-click to switch file/p
 
 ## Services
 
+- `tree-view.sorting`: consumed to order files when the File column is selected in project mode.
 - `linter.ui`: provided to receive the messages the linter holds, and the handle it answers questions about them through.
 - `status-bar`: consumed to show the message count per severity.
 

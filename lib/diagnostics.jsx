@@ -389,6 +389,45 @@ class Diagnostics {
     if (currentRowChanged) this.scrollToCurrent();
   }
 
+  invalidateFileOrder() {
+    this.orderRequest?.abort();
+    this.fileOrder = null;
+    if (this.destroyed || this.sortMethod !== "position" || this.pkg.viewMode !== "project") return;
+    this._sortedMessagesCache = null;
+    if (this._isOnScreen()) void this.update();
+  }
+
+  // Sort distinct file paths only. A change to a line, filter or direction
+  // can reuse the same order. Keep the table navigable while a new order loads.
+  projectFileOrder(groups, service) {
+    const known = this.fileOrder;
+    if (known && known.length === groups.size && known.every((file) => groups.has(file)))
+      return known;
+    this.orderRequest?.abort();
+    const paths = [...groups.keys()];
+    if (paths.length < 2) {
+      this.fileOrder = paths;
+      return paths;
+    }
+    const request = (this.orderRequest = new AbortController());
+    // Reuse the pending request for later revisions of the same files.
+    this.fileOrder = paths.toSorted();
+    service
+      .sortProjectPaths(paths, { signal: request.signal })
+      .then((ordered) => {
+        if (request.signal.aborted || this.pkg.sorting.current !== service) return;
+        if (ordered.every((file, i) => this.fileOrder[i] === file)) return;
+        this.fileOrder = ordered;
+        if (this.sortMethod !== "position" || this.pkg.viewMode !== "project") return;
+        this._sortedMessagesCache = null;
+        if (this._isOnScreen()) return this.update();
+      })
+      .catch((error) => {
+        if (!request.signal.aborted) console.error("Unable to sort diagnostics", error);
+      });
+    return this.fileOrder;
+  }
+
   /**
    * Returns sorted messages, using cache if inputs haven't changed.
    * Avoids re-sorting on every cursor move (which triggers render).
@@ -425,9 +464,20 @@ class Diagnostics {
         const positionDiff = compareMessagePosition(a, b, false);
         return this.sortDirection === "asc" ? positionDiff : -positionDiff;
       });
+    } else if (this.pkg.viewMode === "project" && this.pkg.sorting?.current) {
+      const groups = Map.groupBy(messages, getMessageFile);
+      const files = this.projectFileOrder(groups, this.pkg.sorting.current);
+      const ascending = this.sortDirection === "asc";
+      sortedMessages = [];
+      for (const file of ascending ? files : files.toReversed()) {
+        const group = groups.get(file);
+        if (group.length > 1)
+          group.sort((a, b) =>
+            ascending ? compareMessagePosition(a, b, false) : compareMessagePosition(b, a, false),
+          );
+        for (const message of group) sortedMessages.push(message);
+      }
     } else {
-      // "position" sort: in project mode, sort by file path then position
-      // in file mode, sort by position only
       const byFile = this.pkg.viewMode === "project";
       sortedMessages = [...messages].sort((a, b) => {
         const val = compareMessagePosition(a, b, byFile);
@@ -612,6 +662,7 @@ class Diagnostics {
 
   destroy() {
     this.destroyed = true;
+    this.orderRequest?.abort();
     for (const tooltip of this._headerTooltips.values()) tooltip.dispose();
     this._headerTooltips.clear();
     if (this.cwatch) {
