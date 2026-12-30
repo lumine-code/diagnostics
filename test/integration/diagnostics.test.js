@@ -431,6 +431,28 @@ describe("lib/diagnostics", () => {
 
     const currentMessage = () => panel._currentMessage();
 
+    it("skips empty list geometry when revealing the dock and changing editors", async (t) => {
+      globalThis.attachToDOM(lumine.workspace.getElement());
+      panel.element.remove();
+      await panel.toggle();
+      const dock = lumine.workspace.paneContainerForItem(panel);
+      dock.hide();
+      await panel.update();
+      const height = t.mock.getter(panel._scrollContainer(), "clientHeight");
+      const measure = t.mock.method(panel, "_measureRowHeight");
+      dock.show();
+      front.setEditor();
+      await panel.update();
+      panel._onScroll();
+      assert.ok(panel._isOnScreen());
+      assert.equal(height.mock.callCount(), 0);
+      assert.equal(measure.mock.callCount(), 0);
+
+      await publish(["warning"]);
+      assert.deepEqual(rowsInOrder(), ["Warning"]);
+      assert.ok(panel._rowHeight > 0);
+    });
+
     it("does not read other diagnostic ranges during a cursor update", async (t) => {
       messages = normalize(Array.from({ length: 2000 }, (_, row) => message("warning", row)));
       const target = messages[1];

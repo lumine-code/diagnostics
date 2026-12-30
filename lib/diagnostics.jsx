@@ -147,6 +147,7 @@ class Diagnostics {
         if (
           this._renderedHidden ||
           this._detailsMessage ||
+          !this._window.end ||
           !this._isOnScreen() ||
           !scrollContainer.clientHeight
         )
@@ -756,6 +757,10 @@ class Diagnostics {
     const rendered = etch.update(this);
     return Promise.resolve(rendered).then(() => {
       if (this.destroyed || this._detailsMessage || this._renderedHidden) return;
+      if (!this._window.end) {
+        this._listViewport = null;
+        return;
+      }
       const list = this._scrollContainer();
       if (this._listViewport && list?.clientHeight) {
         list.scrollTop = this._listViewport.scrollTop;
@@ -947,7 +952,7 @@ class Diagnostics {
       </tr>
     );
 
-    const range = details ? { start: 0, end: 0 } : this._visibleWindow(visible.length);
+    const range = !onScreen || details ? { start: 0, end: 0 } : this._visibleWindow(visible.length);
     const rows = this._renderRows(visible, range);
 
     return (
@@ -1348,21 +1353,19 @@ class Diagnostics {
 
   // Which slice of the visible list to render.
   _visibleWindow(total) {
-    // Nothing on screen wants a row. Every publish used to put up a full
-    // bootstrap window here, markdown and all — for a panel nobody
-    // had opened. The ResizeObserver below brings it back when it gains a box.
-    if (!this._isOnScreen()) {
-      return { start: 0, end: 0 };
-    }
+    // Revealing the dock may have invalidated layout across the workspace.
+    // An empty list or a first row still to mount needs no geometry yet.
+    if (!total) return { start: 0, end: 0 };
     // The live table has no box on the first render back from details.
     // The saved viewport lets that render build the right rows and spacers.
     const viewport = this._listViewport ?? this._scrollContainer();
     const rowHeight = this._measureRowHeight();
-    if (!viewport?.clientHeight || !rowHeight) {
+    const height = rowHeight && viewport?.clientHeight;
+    if (!height) {
       return { start: 0, end: Math.min(total, Diagnostics.BOOTSTRAP_ROWS) };
     }
 
-    const count = Math.ceil(viewport.clientHeight / rowHeight);
+    const count = Math.ceil(height / rowHeight);
     // A resize or a shorter message list can leave scrollTop beyond the new
     // list until the DOM is patched. Keep the rendered slice inside the list
     // so its spacers cannot perpetuate that stale scroll height.
@@ -1372,7 +1375,7 @@ class Diagnostics {
     );
     const { margin, reserve } = ListViewport.scrollMargins(
       viewport,
-      viewport.clientHeight,
+      height,
       rowHeight,
       Math.max(6, Math.min(16, Math.ceil(count / 2))),
     );
@@ -1389,7 +1392,7 @@ class Diagnostics {
   // Scrolling only redraws when it has actually changed which rows belong on
   // screen. Without this the panel would re-render on every wheel tick.
   _onScroll() {
-    if (this.destroyed || this._renderedHidden || this._detailsMessage) return;
+    if (this.destroyed || this._renderedHidden || this._detailsMessage || !this._window.end) return;
     const port = this._scrollContainer();
     if (!this._isOnScreen() || !port?.clientHeight) return;
     const visible = this._visibleMessages();
