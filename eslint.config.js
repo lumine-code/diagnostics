@@ -92,7 +92,6 @@ module.exports = [
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",
-      // diagnostics.jsx authors its view in JSX.
       parserOptions: { ecmaFeatures: { jsx: true } },
       globals: {
         ...globals.browser,
