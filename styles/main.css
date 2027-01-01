@@ -106,6 +106,7 @@
       min-height: 0;
       overflow-y: auto;
       overflow-x: hidden;
+      background-color: var(--dock-scroll-background-color, transparent);
       /* The virtual window owns its scroll coordinates. Anchoring a recycled
        * row would add the spacer's height change to scrollTop and start another
        * scroll/render cycle after the wheel has already stopped. */
